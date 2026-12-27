@@ -4,7 +4,7 @@
 
 **[Download the extension](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip)** · [Install the userscript](https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js) · [Setup instructions](#installation) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
-![Gallery of ten anime covers. Hovering over Violet Evergarden shows a MAL score of 8.70, the viewer’s 9/10 and progress of 8 out of 13 episodes.](docs/gallery.jpg)
+![Gallery of ten anime covers. Hovering over Aldnoah.Zero shows a MAL score of 7.38, the viewer’s 9/10 and progress of 8 out of 12 episodes.](docs/gallery.jpg)
 
 Want to see which shows a friend liked more than the MAL average? Open **Sort and filter** and choose **List owner’s score**. Hover over a poster to compare the scores, or press **Tab** to browse with the keyboard. Click a cover to open its anime page in a new tab.
 
@@ -12,7 +12,7 @@ Want to see which shows a friend liked more than the MAL average? Open **Sort an
 
 Select the icon next to search, then use **←** and **→** to flip through the list one cover at a time. You can also click a neighboring poster or swipe on a touch screen.
 
-![Focus view with Vinland Saga centered, adjacent posters on either side, and its rating, genres and episode count below.](docs/focus.jpg)
+![Focus view with Overlord centered between Kaiju No. 8 and Hellsing Ultimate, adjacent posters on either side, and its rating, genres and episode count below.](docs/focus.jpg)
 
 *Both screenshots show the running extension with a demo profile and sample watch history. Cover art is displayed from MyAnimeList and belongs to its respective rights holders.*
 
