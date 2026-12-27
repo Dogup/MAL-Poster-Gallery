@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Anime Sahne · MyAnimeList",
+  "description": "Browse MyAnimeList anime lists as a poster gallery with hover details, search, filters and a focus view.",
+  "version": "1.1.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "anime-sahne@mal-gallery.local",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "content_scripts": [{
+    "matches": ["https://myanimelist.net/animelist/*", "https://www.myanimelist.net/animelist/*"],
+    "js": ["AnimeSahne.user.js"],
+    "run_at": "document_end"
+  }]
+}
