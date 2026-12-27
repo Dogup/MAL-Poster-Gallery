@@ -1,8 +1,10 @@
 // ==UserScript==
-// @name         Anime Sahne · MyAnimeList
+// @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Browse MyAnimeList anime lists as a poster gallery with hover details and a focus view.
-// @version      1.1.0
+// @version      1.1.1
+// @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
+// @supportURL   https://github.com/Dogup/MAL-Poster-Gallery/issues
 // @match        https://myanimelist.net/animelist/*
 // @match        https://www.myanimelist.net/animelist/*
 // @run-at       document-end

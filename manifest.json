@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Anime Sahne · MyAnimeList",
+  "name": "MAL Poster Gallery",
+  "homepage_url": "https://github.com/Dogup/MAL-Poster-Gallery",
   "description": "Browse MyAnimeList anime lists as a poster gallery with hover details, search, filters and a focus view.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "browser_specific_settings": {
     "gecko": {
       "id": "anime-sahne@mal-gallery.local",
@@ -11,7 +12,7 @@
   },
   "content_scripts": [{
     "matches": ["https://myanimelist.net/animelist/*", "https://www.myanimelist.net/animelist/*"],
-    "js": ["AnimeSahne.user.js"],
+    "js": ["MAL-Poster-Gallery.user.js"],
     "run_at": "document_end"
   }]
 }
