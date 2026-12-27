@@ -2,17 +2,65 @@
   "manifest_version": 3,
   "name": "MAL Poster Gallery",
   "homepage_url": "https://github.com/Dogup/MAL-Poster-Gallery",
-  "description": "Browse MyAnimeList anime lists as a poster gallery with hover details, search, filters and a focus view.",
-  "version": "1.1.1",
+  "description": "Explore MyAnimeList with big covers, local favorites, list stats and random picks. Open your own profile from the toolbar.",
+  "version": "1.2.0",
   "browser_specific_settings": {
     "gecko": {
       "id": "anime-sahne@mal-gallery.local",
-      "data_collection_permissions": { "required": ["none"] }
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   },
-  "content_scripts": [{
-    "matches": ["https://myanimelist.net/animelist/*", "https://www.myanimelist.net/animelist/*"],
-    "js": ["MAL-Poster-Gallery.user.js"],
-    "run_at": "document_end"
-  }]
+  "content_scripts": [
+    {
+      "matches": [
+        "https://myanimelist.net/animelist/*",
+        "https://www.myanimelist.net/animelist/*"
+      ],
+      "js": [
+        "MAL-Poster-Gallery.user.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://myanimelist.net/?mpg=profile"
+      ],
+      "js": [
+        "profile.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "icons": {
+    "16": "icons/mask-16.png",
+    "24": "icons/mask-24.png",
+    "32": "icons/mask-32.png",
+    "48": "icons/mask-48.png",
+    "64": "icons/mask-64.png",
+    "128": "icons/mask-128.png"
+  },
+  "action": {
+    "default_title": "Open my MyAnimeList profile",
+    "default_icon": {
+      "16": "icons/mask-16.png",
+      "24": "icons/mask-24.png",
+      "32": "icons/mask-32.png",
+      "48": "icons/mask-48.png",
+      "64": "icons/mask-64.png",
+      "128": "icons/mask-128.png"
+    }
+  },
+  "background": {
+    "scripts": [
+      "toolbar.js"
+    ],
+    "service_worker": "toolbar.js"
+  },
+  "permissions": [
+    "storage"
+  ]
 }

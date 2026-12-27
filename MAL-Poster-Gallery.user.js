@@ -1,24 +1,62 @@
 // ==UserScript==
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
-// @description  Browse MyAnimeList anime lists as a poster gallery with hover details and a focus view.
-// @version      1.1.1
+// @description  Browse MyAnimeList with big covers, local favorites, list stats and random picks.
+// @version      1.2.0
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
 // @supportURL   https://github.com/Dogup/MAL-Poster-Gallery/issues
 // @match        https://myanimelist.net/animelist/*
 // @match        https://www.myanimelist.net/animelist/*
-// @run-at       document-end
+// @run-at       document-start
 // @noframes
 // @grant        none
 // ==/UserScript==
 
-(() => {
+(async () => {
   'use strict';
   const match = location.pathname.match(/^\/animelist\/([a-zA-Z0-9_-]+)\/?$/i);
   if (!match || window.top !== window || document.getElementById('anime-sahne')) return;
-  const table = document.querySelector('table.list-table[data-items]');
-  const oldList = document.querySelector('#list_surround, #list-container .list-table');
-  if (!table && !oldList) return;
+  if (document.getElementById('mpg-starting')) return;
+  const dialogSelector='#qc-cmp2-main [role="dialog"], .qc-cmp-cleanslate [role="dialog"], .fc-consent-root [role="dialog"], dialog[open]:modal';
+  const hasDialog=()=>!!document.querySelector(dialogSelector)?.getClientRects().length;
+  const curtain=document.createElement('div');
+  curtain.id='mpg-starting';
+  // Cover the native page during parsing. Never wait for all of MAL's scripts.
+  const loadingRoot=curtain.attachShadow({mode:'open'});
+  loadingRoot.innerHTML=`<style>
+    :host{all:initial!important}
+    div{position:fixed;inset:0;z-index:2147483647;background:#0b0c11;display:grid;place-items:center;color:#fff}
+    svg{width:44px;height:44px;opacity:0;animation:appear .18s ease .14s forwards}
+    @keyframes appear{to{opacity:.88}}
+    @media(prefers-reduced-motion:reduce){svg{opacity:.88;animation:none}}
+  </style><div role="status" aria-label="MAL Poster Gallery"><svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M2 6 Q2 3 4 4 L9 7 Q12 6 15 7 L20 4 Q22 3 22 6 L21 15 Q20 19 12 22 Q4 19 3 15Z M5 10 Q5 15 11 15 Q10 11 5 10 M19 10 Q19 15 13 15 Q14 11 19 10"/></svg></div>`;
+  let expired=false, nativeFirst=false;
+  const timeout=setTimeout(()=>{
+    // Fail open on unrecognized or stalled documents. Never replace a page after the visitor starts using it.
+    expired=nativeFirst=true;
+    curtain.remove();
+  },6000);
+  function uncover() { clearTimeout(timeout); curtain.remove(); }
+  const table=await new Promise(resolve=>{
+    const observer=new MutationObserver(check);
+    function check() {
+      const html=document.documentElement;
+      if (html && !expired && !curtain.isConnected) html.append(curtain);
+      if (!expired && hasDialog()) { expired=true; uncover(); }
+      const data=document.querySelector('table.list-table[data-items]');
+      if (!data && document.readyState==='loading') return;
+      observer.disconnect();
+      document.removeEventListener('readystatechange',check);
+      resolve(data);
+    }
+    observer.observe(document,{childList:true,subtree:true});
+    document.addEventListener('readystatechange',check);
+    check();
+  });
+  if (!document.body || (!table && !document.querySelector('#list_surround, #list-container .list-table'))) {
+    uncover();
+    return;
+  }
 
   const languageKey='anime-sahne.language';
   let tr=false;
@@ -30,7 +68,7 @@
   const params = new URLSearchParams(location.search);
   const status = Number(params.get('status'));
   const states = [7,1,2,3,4,6];
-  const state = { tab:states.includes(status) ? status : 7, sort:'score', query:'', genre:'', type:'', large:false, focus:false, index:0 };
+  const state = { saved:false, tab:states.includes(status) ? status : 7, sort:'score', query:'', genre:'', type:'', large:false, focus:false, index:0 };
   const genreNames = {
     Action:'Aksiyon', Adventure:'Macera', 'Award Winning':'Ödüllü', Comedy:'Komedi',
     Drama:'Dram', Fantasy:'Fantastik', Gourmet:'Gurme', Horror:'Korku', Mystery:'Gizem',
@@ -43,6 +81,7 @@
   const num = x => Math.max(0, Number(x) || 0);
   const collator = new Intl.Collator(t('en','tr'), {numeric:true, sensitivity:'base'});
   const compare = {
+    popular:(a,b)=>b.members-a.members, saved:(a,b)=>b.savedAt-a.savedAt,
     score:(a,b) => b.mal-a.mal, personal:(a,b) => b.score-a.score || b.mal-a.mal,
     name:(a,b) => collator.compare(a.title,b.title), recent:(a,b) => b.updated-a.updated,
     year:(a,b) => b.year-a.year, native:() => 0
@@ -62,13 +101,14 @@
     const id = Number(x?.anime_id), title = str(x?.anime_title);
     if (!Number.isSafeInteger(id) || id <= 0 || !title) return null;
     const eng = str(x.anime_title_eng);
+    const display = !tr && eng ? eng : title;
     const genres = (Array.isArray(x.genres) ? x.genres : []).map(g=>str(g?.name)).filter(Boolean);
     const translated = genres.map(g=>genreNames[g] || g);
     const format = str(x.anime_media_type_string);
     const type = tr ? ({ Movie:'Film', Special:'Özel', 'TV Special':'TV Özel' })[format] || format : format;
     const year = num(x.anime_season?.year);
     return {
-      id, title, eng, year, type, genres:tr ? translated : genres, images:covers(x.anime_image_path),
+      id, title:display, original:title, eng, year, type, format, rawGenres:genres, members:num(x.anime_total_members), genres:tr ? translated : genres, images:covers(x.anime_image_path),
       url:'/anime/'+id, watched:num(x.num_watched_episodes), episodes:num(x.anime_num_episodes),
       mal:num(x.anime_score_val), score:num(x.score), status:num(x.status), updated:num(x.updated_at),
       again:!!Number(x.is_rewatching),
@@ -124,14 +164,18 @@
     if (seed) {
       try { add(first); size=first.length; } catch { size=undefined; }
     }
+    if (size===undefined && Array.isArray(first) && first.length) {
+      // Display a filtered page immediately, then fetch the full list from offset zero.
+      try { add(first); } catch { return; }
+      offset=0;
+      mount();
+      loadMore();
+      return;
+    }
     if (size===undefined) {
-      try { size=await page(); } catch {
-        if (!Array.isArray(first) || !first.length) return;
-        // Keep the filtered results until the full list can be fetched from offset zero.
-        try { add(first); } catch { return; }
-        offset=0; partial=true; mount(); return;
-      }
-      if (size===0 && (!table || first?.length)) return;
+      // If the classic-list request stalls, leave the native page available until the user opts in.
+      try { size=await page(); } catch { return; }
+      if (size===0 && !table) return;
     }
     mount();
     if (size>=300) loadMore();
@@ -149,6 +193,9 @@
     return el;
   };
   const drawings = {
+    heart:'<path d="M20.4 5.4a5.5 5.5 0 0 0-7.8 0L12 6l-.6-.6a5.5 5.5 0 0 0-7.8 7.8L12 21.5l8.4-8.3a5.5 5.5 0 0 0 0-7.8Z"/>',
+    chart:'<path d="M4 20V10m8 10V4m8 16v-7" stroke-width="3"/>',
+    random:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 7h.1M17 7h.1M12 12h.1M7 17h.1M17 17h.1" stroke-width="3"/>',
     logo:'<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M2 6 Q2 3 4 4 L9 7 Q12 6 15 7 L20 4 Q22 3 22 6 L21 15 Q20 19 12 22 Q4 19 3 15Z M5 10 Q5 15 11 15 Q10 11 5 10 M19 10 Q19 15 13 15 Q14 11 19 10"/>',
     search:'<circle cx="10.5" cy="10.5" r="7.3"/><path d="m16 16 5 5"/>',
     close:'<path d="M6 6 18 18M6 18 18 6"/>',
@@ -172,7 +219,12 @@
         <div class="bar">
           <a id="owner" title="${t('MyAnimeList profile','MyAnimeList profili')}">${icon('logo')}<span><b></b><small class="count"></small></span></a>
           <nav aria-label="${t('Watch status','İzleme durumu')}"></nav>
+          <select id="status-select" aria-label="${t('Watch status','İzleme durumu')}"></select>
+          <button id="return" hidden>${icon('left')}${t('Back to list','Listeye dön')}</button>
           <div class="tools">
+            <button id="saved" aria-pressed="false">${icon('heart')}<span></span></button>
+            ${button('random','random',t('Surprise me (R)','Rastgele seç (R)'))}
+            ${button('insights','chart',t('List stats','Liste istatistikleri'))}
             ${button('find','search',t('Search anime (/)','Anime ara (/)'))}
             ${button('mode','focus',t('Focus view','Odak görünümü'))}
             ${button('options','filters',t('Sort and filter','Sırala ve filtrele'))}
@@ -181,8 +233,9 @@
         </div>
         <div class="search" hidden>${icon('search')}<input type="search" aria-label="${t('Search this list','Listede ara')}" placeholder="${t('Search by title, genre or year…','Anime, tür veya yıl ara…')}" autocomplete="off" />
           <span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
-        <section class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <label>${t('Sort by','Sıralama')}<select id="sort"><option value="score">${t('MAL score','MAL puanı')}</option><option value="personal">${t('List owner’s score','Liste sahibinin puanı')}</option><option value="native">${t('List order','Liste sırası')}</option><option value="recent">${t('Recently updated','Son güncellenen')}</option><option value="year">${t('Newest releases','En yeni yapım')}</option><option value="name">${t('Title (A–Z)','Ada göre (A–Z)')}</option></select></label>
+        <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
+        <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
+          <label>${t('Sort by','Sıralama')}<select id="sort"><option value="saved" hidden>${t('Recently saved','Son kaydedilen')}</option><option value="score">${t('MAL score','MAL puanı')}</option><option value="popular">${t('Most popular','En popüler')}</option><option value="personal">${t('List owner’s score','Liste sahibinin puanı')}</option><option value="native">${t('List order','Liste sırası')}</option><option value="recent">${t('Recently updated','Son güncellenen')}</option><option value="year">${t('Newest releases','En yeni yapım')}</option><option value="name">${t('Title (A–Z)','Ada göre (A–Z)')}</option></select></label>
           <label>${t('Genre','Tür')}<select id="genre"></select></label>
           <label>Format<select id="type"></select></label>
           <label class="size">${t('Larger covers','Daha büyük kapaklar')}<input id="large" type="checkbox"></label>
@@ -192,25 +245,45 @@
         </section>
       </header>
       <div class="note" role="status" hidden><span></span> <button id="retry">${t('Retry','Yeniden dene')}</button></div>
+      <div class="toast" role="status" hidden></div>
       <div id="scroll" tabindex="-1">
+        <section id="showcase" hidden>
+          <div class="feature">
+            <div class="collection">${icon('heart')}<span></span></div>
+            <a id="feature-title" target="_blank" rel="noopener noreferrer"></a>
+            <div id="feature-meta"></div>
+            <div class="feature-actions">
+              <button id="feature-open">${icon('focus')}${t('Focus view','Odak görünümü')}</button>
+              ${button('feature-prev','left',t('Previous favorite','Önceki favori'))}
+              ${button('feature-next','right',t('Next favorite','Sonraki favori'))}
+            </div>
+          </div>
+          <div id="stack" aria-hidden="true"></div>
+        </section>
         <div class="grid"></div>
         <section id="stage" hidden aria-label="${t('Focus view','Odak görünümü')}">
           <div id="reel"></div><div id="caption"></div>
-          <div class="step">${button('prev','left',t('Previous anime','Önceki anime'))}<span></span>${button('next','right',t('Next anime','Sonraki anime'))}</div>
+          <div class="step"><button id="stage-heart" class="like">${icon('heart')}</button>${button('prev','left',t('Previous anime','Önceki anime'))}<span></span>${button('next','right',t('Next anime','Sonraki anime'))}</div>
         </section>
-        <div class="empty" hidden>${icon('stack')}<h2></h2><button class="reset">${t('Show all','Tümünü göster')}</button></div>
+        <div class="empty" hidden>${icon('stack')}<h2></h2><p></p><button class="reset">${t('Show all','Tümünü göster')}</button></div>
       </div>
       <div class="sr" role="status" aria-live="polite"></div>
     </main>
     <button id="resume" hidden>${icon('logo')} ${t('Back to gallery','Galeriye dön')}</button>`;
 
-  const app=$('#app'), grid=$('.grid'), scroller=$('#scroll'), panel=$('.panel'), search=$('.search'), input=$('input[type=search]');
+  const app=$('#app'), grid=$('.grid'), scroller=$('#scroll'), panel=$('#settings'), search=$('.search'), input=$('input[type=search]');
   let active=null, limit=0, timer, scene='', layer=0, tap=null;
+  const favorites=new Map();
+  const stats=$('#stats');
+  let lastList=null, featureIndex=0, toastTimer;
   const tabs = new Map();
   for (const n of states) {
     const tab=make('button','tab',labels[n]);
     tab.onclick=()=>{state.tab=n; refresh(true);};
     $('nav').append(tab);
+    const option=make('option','',labels[n]);
+    option.value=n;
+    $('#status-select').append(option);
     tabs.set(n,tab);
   }
   function updateCounts() {
@@ -219,14 +292,18 @@
     for (const [n,tab] of tabs) {
       tab.hidden=n!==7 && !counts[n] && n!==state.tab;
       tab.setAttribute('aria-pressed',String(n===state.tab));
+      const opt=$('#status-select option[value="'+n+'"]');
+      opt.hidden=tab.hidden; opt.disabled=tab.hidden;
+      opt.textContent=labels[n]+' · '+fmt.format(counts[n]||0);
       tab.title=labels[n]+' · '+fmt.format(counts[n]||0);
     }
+    $('#status-select').value=String(state.tab);
     $('.count').textContent=fmt.format(items.size)+(loading?t(' + loading…',' + yükleniyor…'):partial?t(' anime · incomplete',' anime · eksik'):' anime');
-    $('.note').hidden=!partial && !skipped;
+    $('.note').hidden=state.saved || (!partial && !skipped);
     $('#retry').hidden=!partial;
     $('.note span').textContent=partial?t('Only part of the list loaded.','Liste eksik yüklendi.'):
       t('Some entries could not be read.','Bazı kayıtlar okunamadı.');
-    if (loading) $('.empty h2').textContent=t('Loading list…','Liste yükleniyor…');
+    if (loading && !state.saved) $('.empty h2').textContent=t('Loading list…','Liste yükleniyor…');
   }
   function choices(key,values) {
     const select=$('#'+key);
@@ -236,28 +313,251 @@
     select.value=state[key];
   }
   function refresh(reset=false) {
+    const previousRows=shown;
     const oldId=state.focus && !reset ? shown[state.index]?.id : null;
-    const rows=[...items.values()];
+    const oldIndex=state.index;
+    const rows=[...(state.saved?favorites:items).values()];
     updateCounts();
     choices('genre',rows.flatMap(r=>r.genres));
     choices('type',rows.map(r=>r.type));
     const words=fold(state.query).split(' ').filter(Boolean);
     shown=rows.filter(r=>(state.tab===7 || r.status===state.tab) && (!state.genre || r.genres.includes(state.genre))
       && (!state.type || state.type===r.type) && words.every(w=>r.search.includes(w))).sort(compare[state.sort]);
-    state.index=oldId ? Math.max(0,shown.findIndex(x=>x.id===oldId)) : 0;
+    state.index=oldId ? shown.findIndex(x=>x.id===oldId) : 0;
+    if (state.index<0) state.index=Math.max(0,Math.min(oldIndex,shown.length-1));
     const total=fmt.format(shown.length);
+    $('#random').disabled=!shown.length;
+    $('#mode').disabled=!shown.length;
+    if (!shown.length) state.focus=false;
+    if (!stats.hidden) drawStats();
+    featureIndex=reset?0:Math.min(featureIndex,Math.max(0,shown.length-1));
     $('#results').textContent=total;
     $('.sr').textContent=total+t(' results',' sonuç');
-    $('#options').classList.toggle('changed',!!(state.genre || state.type || state.sort!=='score' || state.large));
+    $('#options').classList.toggle('changed',!!(state.genre || state.type || state.sort!==(state.saved?'saved':'score') || state.large));
     $('.empty').hidden=!!shown.length;
     $('.empty h2').textContent=loading?t('Loading list…','Liste yükleniyor…'):items.size?t('No matches','Eşleşen anime yok'):t('This list is empty','Liste henüz boş');
-    $('.empty button').hidden=!items.size;
-    render(reset);
+    $('.empty p').textContent='';
+    $('.empty button').hidden=!rows.length;
+    if (state.saved) {
+      $('.empty h2').textContent=rows.length?t('No matches','Eşleşen anime yok'):t('No favorites yet','Henüz favori yok');
+      if (!rows.length) $('.empty p').textContent=t('Select the heart on a poster to save it here.','Buraya eklemek için afişteki kalbe dokun.');
+    }
+    // Additional pages often leave the visible rows unchanged. Keep decoded covers and focus.
+    if (!reset && !state.focus && !state.saved && limit>0 && limit<=shown.length &&
+        previousRows.slice(0,limit).every((r,i)=>r===shown[i])) {
+      requestAnimationFrame(fillViewport);
+      return;
+    }
+    render(reset,previousRows);
   }
 
-  function poster(row) {
+  // Store one record per title so concurrent tabs never replace each other's collections.
+  const extension=typeof browser!=='undefined' && browser.runtime?.id ? browser : globalThis.chrome;
+  const storeAPI=extension?.runtime?.id ? extension.storage?.local : null;
+  const prefix='mpg.favorite.';
+  const pendingWrites=new Set();
+  function message(text) {
+    clearTimeout(toastTimer);
+    const box=$('.toast');
+    box.textContent=text; box.hidden=false;
+    toastTimer=setTimeout(()=>{box.hidden=true;},2400);
+  }
+  function publicRecord(row) {
+    return {
+      anime_id:row.id, anime_title:row.original, anime_title_eng:row.eng,
+      anime_score_val:row.mal, anime_media_type_string:row.format, anime_num_episodes:row.episodes,
+      anime_season:{year:row.year}, genres:row.rawGenres.map(name=>({name})),
+      anime_image_path:row.images[0] || '', anime_total_members:row.members, savedAt:Date.now()
+    };
+  }
+  function acceptRecord(key,value) {
+    if (!key.startsWith(prefix)) return false;
+    const id=Number(key.slice(prefix.length));
+    if (value==null) return favorites.delete(id);
+    const row=normalize(value);
+    if (!row || row.id!==id || !num(value.savedAt) || favorites.get(id)?.savedAt===value.savedAt) return false;
+    // Never import another list owner's progress or score.
+    row.score=row.watched=row.status=0; row.again=false;
+    row.savedAt=num(value.savedAt); row.updated=row.savedAt;
+    favorites.set(id,row);
+    return true;
+  }
+  function decode(value) {
+    try { return JSON.parse(value); } catch { return null; }
+  }
+  function favoriteChanged() {
+    paintFavorites();
+    if (state.saved) refresh();
+  }
+  async function loadFavorites() {
+    try {
+      if (storeAPI) {
+        const records=await storeAPI.get(null);
+        for (const [key,value] of Object.entries(records)) acceptRecord(key,value);
+        extension.storage.onChanged.addListener((changes,area)=>{
+          if (area!=='local') return;
+          let changed=false;
+          for (const [key,change] of Object.entries(changes)) {
+            if (acceptRecord(key,change.newValue)) changed=true;
+          }
+          if (changed) favoriteChanged();
+        });
+      } else {
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith(prefix)) acceptRecord(key,decode(localStorage.getItem(key)));
+        }
+        window.addEventListener('storage',e=>{
+          if (e.storageArea!==localStorage) return;
+          if (e.key===null) { favorites.clear(); favoriteChanged(); }
+          else if (acceptRecord(e.key,decode(e.newValue))) favoriteChanged();
+        });
+      }
+      favoriteChanged();
+    } catch { message(t('Favorites storage is unavailable.','Favorilere erişilemiyor.')); }
+  }
+  function markHeart(btn,row) {
+    const on=favorites.has(row.id);
+    btn.dataset.favorite=row.id;
+    btn.setAttribute('aria-pressed',String(on));
+    btn.title=on?t('Remove from favorites','Favorilerden çıkar'):t('Add to favorites','Favorilere ekle');
+    btn.setAttribute('aria-label',btn.title+' · '+row.title);
+  }
+  function paintFavorites() {
+    const btn=$('#saved');
+    btn.title=state.saved?t('Back to list','Listeye dön'):t('My favorites','Favorilerim');
+    btn.setAttribute('aria-label',btn.title+' ('+favorites.size+')');
+    btn.setAttribute('aria-pressed',String(state.saved));
+    $('#saved span').textContent=favorites.size?fmt.format(favorites.size):'';
+    for (const heart of root.querySelectorAll('[data-favorite]')) {
+      const id=Number(heart.dataset.favorite);
+      const row=items.get(id) || favorites.get(id);
+      if (row) markHeart(heart,row);
+    }
+  }
+  async function toggleFavorite(row) {
+    if (!row || pendingWrites.has(row.id)) return;
+    const key=prefix+row.id;
+    const record=favorites.has(row.id)?null:publicRecord(row);
+    pendingWrites.add(row.id);
+    try {
+      if (storeAPI) {
+        if (record) await storeAPI.set({[key]:record});
+        else await storeAPI.remove(key);
+      } else if (record) localStorage.setItem(key,JSON.stringify(record));
+      else localStorage.removeItem(key);
+      if (acceptRecord(key,record)) favoriteChanged();
+      message(record?t('Added to favorites','Favorilere eklendi'):t('Removed from favorites','Favorilerden çıkarıldı'));
+    } catch { message(t('Could not update favorites. Check storage.','Favoriler güncellenemedi. Depolamayı kontrol et.')); }
+    finally { pendingWrites.delete(row.id); }
+  }
+  function switchSaved() {
+    options(false); showStats(false);
+    const enter=!state.saved;
+    if (enter) {
+      lastList={...state, y:scroller.scrollTop, depth:limit, searching:!search.hidden, current:shown[state.index]?.id};
+      Object.assign(state,{saved:true,focus:false,index:0,tab:7,query:'',type:'',genre:'',sort:'saved'});
+      search.hidden=true;
+    } else {
+      const {y,depth,searching,current,...prev}=lastList;
+      Object.assign(state,prev);
+      search.hidden=!searching;
+    }
+    for (const opt of $('#sort').options) {
+      opt.hidden=opt.value==='saved'?!enter:enter && ['native','personal','recent'].includes(opt.value);
+    }
+    $('#status-select').hidden=enter; $('nav').hidden=enter; $('#return').hidden=!enter;
+    $('#find').setAttribute('aria-expanded',String(!search.hidden));
+    $('#sort').value=state.sort; input.value=state.query; $('#large').checked=state.large;
+    paintFavorites(); refresh(true);
+    if (!enter && state.focus) {
+      state.index=Math.max(0,shown.findIndex(r=>r.id===lastList.current)); showStage();
+    } else if (!enter) {
+      while (limit<Math.min(shown.length,lastList.depth)) more();
+      scroller.scrollTop=lastList.y;
+    }
+  }
+  function focusAt(i) {
+    if (!shown.length) return;
+    state.index=i; state.focus=true;
+    options(false); showStats(false);
+    render(true);
+  }
+  function surprise() {
+    if (!shown.length) return;
+    const n=shown.length, skip=state.focus || state.saved;
+    const old=state.focus?state.index:featureIndex;
+    const pick=skip && n>1?(old+1+Math.floor(Math.random()*(n-1)))%n:Math.floor(Math.random()*n);
+    focusAt(pick);
+  }
+  function drawShowcase() {
+    const shelf=$('#showcase');
+    shelf.hidden=!state.saved || state.focus || !shown.length;
+    if (shelf.hidden) { $('#stack').replaceChildren(); return; }
+    const row=shown[featureIndex],count=shown.length;
+    $('.collection span').textContent=t('My favorites','Favorilerim')+'  ·  '+fmt.format(count);
+    const title=$('#feature-title');
+    title.href=location.origin+row.url;
+    title.textContent=row.title;
+    $('#feature-meta').textContent=[row.mal?'★ '+row.mal.toFixed(2)+' MAL':'',row.year||'',row.type,...row.genres.slice(0,3)].filter(Boolean).join('   ·   ');
+    $('#feature-prev').disabled=$('#feature-next').disabled=count<2;
+    const stack=$('#stack');stack.replaceChildren();
+    for (let k=Math.min(3,count)-1;k>=0;k--) {
+      const art=poster(shown[(featureIndex+k)%count],true);
+      art.style.setProperty('--k',k);
+      stack.append(art);
+    }
+    light(row);
+  }
+  function stepFeature(delta) {
+    if (shown.length) {
+      featureIndex=(featureIndex+shown.length+delta)%shown.length;
+      drawShowcase();
+    }
+  }
+  function showStats(open) {
+    if (open) options(false);
+    $('#insights').setAttribute('aria-expanded',String(open));
+    stats.hidden=!open;
+    if (open) drawStats();
+  }
+  function drawStats() {
+    const rated=shown.filter(r=>r.mal);
+    const scored=shown.filter(r=>r.score);
+    const average=(arr,k)=>arr.length?(arr.reduce((n,r)=>n+r[k],0)/arr.length).toFixed(2):'—';
+    const episodes=shown.reduce((n,r)=>n+(state.saved?r.episodes:r.watched),0);
+    const numbers=[
+      [t('Titles','Yapım'),fmt.format(shown.length)],
+      [state.saved?t('Episodes','Bölüm'):t('Episodes watched','İzlenen bölüm'),fmt.format(episodes)],
+      [t('Mean MAL score','MAL ortalaması'),average(rated,'mal')],
+      state.saved?[t('Movies','Film'),fmt.format(shown.filter(r=>r.format==='Movie').length)]:
+        [t('Owner’s mean score','Kişisel ortalama'),average(scored,'score')]
+    ];
+    const metrics=make('div','metrics');
+    for (const [label,val] of numbers) {
+      const line=make('div','metric');
+      line.append(make('strong','',val),make('small','',label));metrics.append(line);
+    }
+    stats.replaceChildren(make('h2','',state.saved?t('Favorite stats','Favori istatistikleri'):t('List stats','Liste istatistikleri')),metrics);
+    const genres=new Map();
+    for (const row of shown) for (const genre of row.genres) genres.set(genre,(genres.get(genre)||0)+1);
+    if (genres.size) stats.append(make('b','',t('Top genres','Öne çıkan türler')));
+    for (const [genre,n] of [...genres].sort((a,b)=>b[1]-a[1]).slice(0,5)) {
+      const btn=make('button','genre-row');
+      btn.append(make('span','',genre),make('b','',fmt.format(n)));
+      btn.style.setProperty('--share',(100*n/shown.length)+'%');
+      btn.onclick=()=>{state.genre=genre;showStats(false);refresh(true);$('#insights').focus();};
+      stats.append(btn);
+    }
+    const incomplete=!state.saved && (loading || partial || skipped);
+    stats.append(make('small','',incomplete?t('Based on entries loaded so far.','Şu ana kadar yüklenenlere göre.'):
+      t('Current results only. Unrated titles are excluded from averages.','Yalnızca mevcut sonuçlar. Puansız yapımlar ortalamaya katılmaz.')));
+  }
+
+
+  function poster(row,priority=false) {
     const img=make('img','art');
-    img.alt=''; img.decoding='async'; img.loading='lazy';
+    img.alt=''; img.decoding='async'; img.loading=priority?'eager':'lazy';
+    if (priority) img.fetchPriority='high';
     let n=0;
     img.onerror=()=>{
       if (++n < row.images.length) img.src=row.images[n];
@@ -302,10 +602,14 @@
     bar.style.width=(row.episodes ? Math.min(100,100*row.watched/row.episodes) : row.status===2 ? 100 : 0)+'%';
     progress.append(bar);
     info.append(rating,make('h2','',row.title));
-    if (row.eng && fold(row.title)!==fold(row.eng)) info.append(make('div','eng',row.eng));
+    const alternate=row.title===row.original?row.eng:row.original;
+    if (alternate && fold(row.title)!==fold(alternate)) info.append(make('div','eng',alternate));
     if (data) info.append(make('div','meta',data));
     if (row.genres.length) info.append(make('div','genres',row.genres.join(' · ')));
-    info.append(line,progress);
+    if (row.savedAt) {
+      const local=make('div','local-note',t('Saved on this device','Bu cihazda kayıtlı'));
+      info.append(local);
+    } else info.append(line,progress);
     return info;
   }
   function reveal(el,index) {
@@ -325,9 +629,11 @@
     tap=null;
   }
   function makeCard(row,i) {
+    const tile=make('div','tile');
+    tile.dataset.id=row.id;
     const a=link(row,'poster');
     const view=make('div','frame');
-    const image=poster(row);
+    const image=poster(row,i<5);
     if (image.hidden) view.classList.add('missing');
     const info=details(row);
     info.id='info-'+row.id;
@@ -336,24 +642,34 @@
     const hint=make('span','hint','i'); hint.setAttribute('aria-hidden','true');
     view.append(make('div','fallback',row.title),image,arrow,hint,info);
     a.append(view);
-    a.onpointerenter=e=>{ if(e.pointerType==='mouse') reveal(a,i); };
-    a.onpointerleave=e=>{ if(e.pointerType==='mouse' && active===a && !a.matches(':focus-visible')) hideActive(); };
-    a.onfocus=()=>{ if(a.matches(':focus-visible')) reveal(a,i); };
+    tile.onpointerenter=e=>{ if(e.pointerType==='mouse') reveal(a,Number(tile.dataset.index)); };
+    tile.onpointerleave=e=>{ if(e.pointerType==='mouse' && active===a && !a.matches(':focus-visible')) hideActive(); };
+    a.onfocus=()=>{ if(a.matches(':focus-visible')) reveal(a,Number(tile.dataset.index)); };
     a.onblur=()=>{ if (active===a) hideActive(); };
     let pointer='';
     a.onpointerdown=e=>{pointer=e.pointerType;};
     a.onclick=e=>{
       if (e.detail && (pointer==='touch'||pointer==='pen') && tap!==a) {
         e.preventDefault();
-        reveal(a,i); tap=a;
+        reveal(a,Number(tile.dataset.index)); tap=a;
       }
     };
-    return a;
+    const heart=make('button','like');
+    heart.innerHTML=icon('heart');
+    markHeart(heart,row);
+    heart.onclick=()=>toggleFavorite(row);
+    tile.append(a,heart);
+    return tile;
   }
-  function more() {
+  function more(reuse) {
     const frag=document.createDocumentFragment();
     const end=Math.min(shown.length,limit+40);
-    for (;limit<end;limit++) frag.append(makeCard(shown[limit],limit));
+    for (;limit<end;limit++) {
+      const row=shown[limit];
+      const card=reuse?.get(row.id) || makeCard(row,limit);
+      card.dataset.index=limit;
+      frag.append(card);
+    }
     grid.append(frag);
   }
   function fillViewport() {
@@ -361,7 +677,7 @@
       more(); requestAnimationFrame(fillViewport);
     }
   }
-  function render(reset) {
+  function render(reset,previousRows=[]) {
     hideActive();
     const y=reset?0:scroller.scrollTop;
     app.classList.toggle('large',state.large);
@@ -371,14 +687,22 @@
     $('#mode').title=state.focus?t('Gallery view','Galeri görünümü'):t('Focus view','Odak görünümü');
     $('#mode').setAttribute('aria-label',$('#mode').title);
     $('#mode').innerHTML=icon(state.focus?'grid':'focus');
+    drawShowcase();
     const previous=limit;
+    const reuse=new Map();
+    if (!reset && !state.focus && !state.saved) {
+      for (const card of grid.children) {
+        const id=Number(card.dataset.id);
+        if (items.get(id)===previousRows[Number(card.dataset.index)]) reuse.set(id,card);
+      }
+    }
     grid.replaceChildren(); limit=0;
     if (state.focus && shown.length) { showStage(); scroller.scrollTop=0; }
     else {
       $('#reel').replaceChildren();
-      do { more(); } while (!reset && limit<Math.min(previous,shown.length));
+      do { more(reuse); } while (!reset && limit<Math.min(previous,shown.length));
       scroller.scrollTop=y;
-      light(shown[0]); requestAnimationFrame(fillViewport);
+      light(shown[state.saved?featureIndex:0]); requestAnimationFrame(fillViewport);
     }
   }
   function showStage() {
@@ -428,7 +752,10 @@
     meta.append(star,[row.type,row.year || '',row.episodes?row.episodes+t(row.episodes===1?' episode':' episodes',' bölüm'):'',row.genres.slice(0,3).join(' · ')].filter(Boolean).join('　·　'));
     const title=link(row,'cinename'); title.textContent=row.title;
     const watching=[row.again?t('Rewatching','Tekrar izleniyor'):labels[row.status],row.watched+' / '+(row.episodes || '?')+t(row.episodes===1?' episode':' episodes',' bölüm'),row.score?owner+'　'+row.score+'/10':''];
-    caption.replaceChildren(meta,title,make('div','watching',watching.filter(Boolean).join('　·　')));
+    const sub=row.savedAt?t('My favorites','Favorilerim'):watching.filter(Boolean).join('　·　');
+    caption.replaceChildren(meta,title,make('div','watching',sub));
+    markHeart($('#stage-heart'),row);
+    $('#stage-heart').onclick=()=>toggleFavorite(row);
     $('.step span').textContent=fmt.format(state.index+1)+' / '+fmt.format(shown.length);
     $('#prev').disabled=total<7 && state.index===0;
     $('#next').disabled=total<7 && state.index===total-1;
@@ -442,18 +769,20 @@
     showStage();
   }
   function switchView() {
-    if (!state.focus && !active) {
+    if (!state.focus && !active && !state.saved) {
       const top=scroller.getBoundingClientRect().top;
       const i=Array.from(grid.children).findIndex(el=>el.getBoundingClientRect().bottom>top+60);
       if (i>=0) state.index=i;
     }
+    if (state.saved && !state.focus && !active) state.index=featureIndex;
+    if (state.saved && state.focus) featureIndex=state.index;
     state.focus=!state.focus;
     render(true);
     if (!state.focus && shown.length) {
       while (limit<=state.index) more();
       const target=grid.children[state.index];
       target.scrollIntoView({block:'center'});
-      target.focus({preventScroll:true});
+      target.querySelector('.poster').focus({preventScroll:true});
     }
   }
   function searchBox(open) {
@@ -466,26 +795,31 @@
     }
   }
   function options(open) {
+    if (open) showStats(false);
     panel.hidden=!open;
     $('#options').setAttribute('aria-expanded',String(open));
   }
   function resetAll() {
     Object.assign(state,{tab:7,query:'',sort:'score',genre:'',type:'',large:false});
+    if (state.saved) state.sort='saved';
     input.value=''; $('#large').checked=false; $('#sort').value=state.sort;
     options(false); search.hidden=true; $('#find').setAttribute('aria-expanded','false');
     refresh(true);
-    tabs.get(7).focus();
+    (state.saved?$('#saved'):$('#status-select').getClientRects().length?$('#status-select'):tabs.get(7)).focus();
   }
   function keydown(e) {
     if (app.hidden || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
     const tag=root.activeElement?.tagName;
     if (e.key==='Escape') {
-      if (!panel.hidden) { options(false); $('#options').focus(); }
+      if (!stats.hidden) { showStats(false); $('#insights').focus(); }
+      else if (!panel.hidden) { options(false); $('#options').focus(); }
       else if (!search.hidden) searchBox(false);
       else if (active) { hideActive(); }
       else if (state.focus) switchView();
+      else if (state.saved) switchSaved();
       else return;
     } else if (tag==='INPUT'||tag==='SELECT') return;
+    else if (e.key.toLowerCase()==='r' && !e.repeat && shown.length) surprise();
     else if (e.key==='/') { options(false); searchBox(true); }
     else if (state.focus && ['ArrowRight','ArrowLeft'].includes(e.key)) move(e.key==='ArrowRight'?1:-1);
     else return;
@@ -495,8 +829,7 @@
   let previousOverflow,previousPriority,wasInert,requested=true;
   // Yield to the site consent dialog until the visitor has made a choice.
   function syncVisibility() {
-    const dialog=document.querySelector('#qc-cmp2-main [role="dialog"], .qc-cmp-cleanslate [role="dialog"], .fc-consent-root [role="dialog"], dialog[open]:modal');
-    const blocked=!!dialog?.getClientRects().length;
+    const blocked=hasDialog();
     const open=requested && !blocked;
     $('#resume').hidden=requested || blocked;
     if (open===!app.hidden) return;
@@ -517,6 +850,8 @@
     else if (!blocked) $('#resume').focus({preventScroll:true});
   }
   function mount() {
+    requested=!nativeFirst;
+    $('#sort').value=state.sort;
     $('#owner b').textContent=owner;
     $('#owner').href=location.origin+'/profile/'+match[1];
     $('#owner').title=owner+t(' · MyAnimeList profile',' · MyAnimeList profili');
@@ -531,6 +866,16 @@
         $('#storage-error').hidden=false;
       }
     };
+    $('#status-select').onchange=e=>{state.tab=Number(e.target.value);refresh(true);};
+    $('#saved').onclick=switchSaved;
+    $('#return').onclick=switchSaved;
+    $('#random').onclick=surprise;
+    $('#insights').onclick=()=>showStats(stats.hidden);
+    $('#feature-prev').onclick=()=>stepFeature(-1);
+    $('#feature-next').onclick=()=>stepFeature(1);
+    $('#feature-open').onclick=()=>focusAt(featureIndex);
+    paintFavorites();
+    loadFavorites();
     $('#find').onclick=()=>searchBox(search.hidden);
     $('#clear').onclick=()=>searchBox(false);
     input.oninput=()=>{ state.query=input.value; refresh(true); };
@@ -550,6 +895,7 @@
     window.addEventListener('resize',fillViewport);
     window.addEventListener('keydown',keydown,true);
     root.addEventListener('click',e=>{
+      if (!stats.hidden && !stats.contains(e.target) && !$('#insights').contains(e.target)) showStats(false);
       if (!panel.hidden && !panel.contains(e.target) && !$('#options').contains(e.target)) options(false);
       if (tap && !tap.contains(e.target)) hideActive();
     });
@@ -574,7 +920,7 @@
     observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','role','hidden','aria-hidden','style','class']});
     syncVisibility();
   }
-  start();
+  try { await start(); } finally { uncover(); }
 
   function styles() {
     return `
@@ -646,8 +992,9 @@
     .frame:after,.slide:after {content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff26;pointer-events:none}
     .active .frame {transform:scale(1.05);box-shadow:0 17px 42px #0008,0 0 0 2px #ffffffc9}
     .art,.fallback {position:absolute;inset:0;width:100%;height:100%;display:block}
-    .art {object-fit:cover;opacity:0;transition:opacity .25s}
+    .art {object-fit:cover;opacity:0;transition:opacity .15s}
     .art.ready {opacity:1}
+    .frame:not(.missing) .fallback,.slide:not(.missing) .fallback {color:transparent}
     .fallback {padding:10%;display:flex;justify-content:center;align-items:center;font-size:19px;line-height:1.2;text-align:center;font-weight:600;overflow-wrap:anywhere;color:#d4d3e1;background:linear-gradient(150deg,#363346,#211f28)}
     .frame:before {content:"";position:absolute;inset:0;z-index:1;opacity:0;background:linear-gradient(180deg,#0305110a 4%,#0304103d 27%,#070912e8 78%,#080913fb);transition:opacity .26s}
     .active .frame:before {opacity:1}
@@ -749,6 +1096,94 @@
       .search {margin-top:2px}
       .panel {max-height:48vh}
     }
+    #status-select {display:none}
+    .tile {position:relative;min-width:0}
+    .like,#return,.feature-actions button {height:40px;min-width:40px;border-radius:4px;display:inline-flex;gap:9px;font-weight:600}
+    .tile .like {position:absolute;top:10px;left:10px;z-index:5;color:white;background:#11131cd6;opacity:0;transition:opacity .16s,background .16s}
+    .tile .like:hover,.tile .like:focus-visible {background:#151620}
+    .like[aria-pressed=true],#saved[aria-pressed=true],#saved:hover {color:#ff8293}
+    .like[aria-pressed=true] svg,#saved[aria-pressed=true] svg,.collection svg {fill:currentColor}
+    .tile:hover .like,.tile:focus-within .like,.tile .like[aria-pressed=true] {opacity:1}
+    @media(hover:hover) and (pointer:fine) {
+      .tile:not(:hover):not(:focus-within) .like[aria-pressed=false] {pointer-events:none}
+    }
+    #saved span:not(:empty) {margin-left:6px;font-weight:650;font-size:13px}
+    #saved:has(span:not(:empty)) {padding:0 9px}
+    #return {padding:0 15px;background:#ffffff0e;border:1px solid #ffffff29}
+    .toast {position:absolute;z-index:14;bottom:24px;left:50%;transform:translateX(-50%);background:#f9f9fc;color:#151521;border-radius:5px;padding:12px 20px;font-weight:600;text-align:center;width:max-content;max-width:90%;box-shadow:0 6px 25px #0004;pointer-events:none}
+    .empty p {color:#dbdce8;margin:0 12px 16px}
+    .empty p:empty {display:none}
+    .local-note {font-size:.9em;margin-top:15px;color:#ffd7db}
+    #stats {gap:12px;width:min(360px,92vw);max-height:70vh}
+    #stats h2 {font-size:23px;letter-spacing:-.6px;margin:0}
+    #stats small {color:#d1d0df;font-size:13px}
+    .metrics {display:grid;grid-template-columns:1fr 1fr;gap:15px;padding:3px 0 16px;border-bottom:1px solid #ffffff23}
+    .metric {display:grid}
+    .metric strong {font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
+    .genre-row {position:relative;display:flex;justify-content:space-between;gap:12px;padding:3px 1px 10px;font-size:14px}
+    .genre-row:after {content:"";position:absolute;inset:auto 0 0;height:3px;background:linear-gradient(90deg,#ff8896 var(--share),#ffffff23 var(--share))}
+    #showcase {position:relative;isolation:isolate;display:flex;align-items:center;min-height:clamp(260px,23vw,380px);width:calc(100% - 2 * var(--gutter));max-width:2360px;margin:10px auto 20px;border-radius:6px;background:linear-gradient(106deg,#101019ec 12%,#16141fbd 54%,#18152240);overflow:hidden;box-shadow:inset 0 0 0 1px #ffffff1c}
+    .feature {position:relative;z-index:1;padding:clamp(25px,3vw,64px);max-width:65%;display:grid;justify-items:start;gap:14px}
+    .collection {display:flex;gap:9px;align-items:center;font-weight:650;color:#ff9baa}
+    #feature-title {font:700 clamp(32px,3.3vw,66px)/1.06 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.036em;overflow-wrap:anywhere;max-width:100%;text-wrap:balance}
+    #feature-meta {color:#e3e3f0;font-size:clamp(14px,1vw,18px);white-space:pre-wrap}
+    .feature-actions {display:flex;gap:7px;align-items:center;margin-top:8px;flex-wrap:wrap}
+    .feature-actions button {background:#ffffff1a}
+    .feature-actions button:not(:disabled):hover {background:#ffffff30}
+    #feature-open {background:#fafafd;color:#121320;padding:0 17px;margin-right:8px}
+    #stack {position:absolute;right:8%;width:26%;top:0;height:100%;perspective:1100px}
+    #stack .art {height:85%;width:auto;aspect-ratio:.707;inset:9% auto auto 26%;transform-origin:50% 80%;transform:translateX(calc((1 - var(--k)) * 32%)) rotate(calc((1 - var(--k)) * 14deg)) translateY(calc(var(--k) * 2%));border-radius:5px;box-shadow:0 8px 32px #03031188,0 0 0 1px #ffffff62}
+    #stack .art:last-child {transform:rotate(-3deg);inset:7% auto auto 26%}
+    #stack .art:nth-last-child(2) {transform:translateX(41%) rotate(14deg) scale(.93)}
+    #stack .art:nth-last-child(3) {transform:translateX(-43%) rotate(-17deg) scale(.91)}
+    @media(hover:none),(pointer:coarse) { .tile .like {opacity:1} }
+    @media(max-width:1200px) {
+      .tools {gap:1px}
+      .tab {padding:0 11px}
+    }
+    @media(max-width:870px) {
+      #stack {right:12%;width:28%;height:220px;top:50%;transform:translateY(-50%)}
+      #owner {max-width:calc(100% - 410px)}
+      #return {order:3}
+      .tile .like {height:35px;min-width:35px;left:7px;top:7px}
+    }
+    @media(max-width:670px) {
+      .bar {display:grid;grid-template-columns:minmax(0,1fr) repeat(5,auto);gap:9px 2px}
+      .tools {display:contents}
+      .bar #owner {max-width:none;gap:5px}
+      #owner b {font-size:17px}
+      .bar nav {display:none}
+      #status-select {display:block;background:#171923;color:white;min-width:0;height:40px;grid-column:1/5;grid-row:2;padding:0 10px;border-radius:4px}
+      .bar #return {grid-column:1/5;grid-row:2;order:0;max-width:100%;width:100%;margin:0;padding:4px 0;overflow:auto;flex-wrap:nowrap;scrollbar-width:none;border-radius:0}
+      #random {grid-row:2;grid-column:5}
+      #insights {grid-row:2;grid-column:6}
+      .bar #mal {margin-left:0;padding:0 5px}
+      .bar #mal svg,#mal:before,#saved span {display:none}
+      .bar #saved {padding:0}
+      .tab {padding:0 10px}
+      .tools button {min-width:36px}
+      .feature {max-width:68%;padding:18px;gap:11px}
+      #feature-title {font-size:24px}
+      #feature-meta {font-size:13px}
+      #feature-open {padding:0 10px;font-size:13px;margin:0}
+      #stack {right:10%;width:25%;height:154px}
+      #stack .art,#stack .art:last-child {left:5%}
+      #stack .art:nth-last-child(2) {transform:translateX(31%) rotate(13deg) scale(.91)}
+      #stack .art:nth-last-child(3) {display:none}
+      #stats {max-height:58vh}
+    }
+    @media(max-width:480px) {
+      .bar #owner svg {display:none}
+      #owner small {font-size:11px}
+      #showcase {min-height:205px}
+      .feature {max-width:none;display:block;padding:18px 16px;width:100%}
+      #feature-title,.collection,#feature-meta {max-width:65%}
+      #feature-title {display:block;margin:10px 0}
+      #stack {top:40%;right:9%;height:130px}
+      .feature-actions {margin-top:16px}
+    }
+
+
     @media(prefers-reduced-motion:reduce) {
       *,*::after,*::before {transition:none!important;animation:none!important}
       .active .frame {transform:none}

@@ -1,5 +1,5 @@
-// Node.js + playwright-core ve CHROME_PATH ile Chrome for Testing çalıştırır.
-// Ağ yanıtları yapaydır. Her koşuda ayrı bir geçici tarayıcı profili kullanılır.
+// Run with Node.js, playwright-core and CHROME_PATH pointing to Chrome for Testing.
+// All list data is synthetic. Every run uses a fresh, temporary browser profile.
 const {chromium}=require('playwright-core');
 const assert=require('node:assert/strict');
 const ext=require('node:path').resolve(__dirname,'..');
@@ -34,16 +34,22 @@ async function run(){
     const loc=s=>p.locator(s), click=s=>loc(s).click();
     const count=n=>loc('.count').filter({hasText:n+' anime'}).waitFor({state:'attached'});
     await p.goto(base); await count(301); assert.deepEqual(calls,[300]);
+    assert.equal(await loc('#sort').inputValue(),'score');
+    assert.equal(await loc('#language').inputValue(),'en');
+    assert.equal(await loc('.tab[aria-pressed=true]').textContent(),'All');
+    assert.equal(await loc('#mpg-starting').count(),0);
     await loc('.poster').first().focus();
     await p.keyboard.press('Tab');
-    assert.equal(await loc('.active h2').textContent(),'Yapım 2');
+    assert(await loc('.tile .like').first().evaluate(el=>el.matches(':focus')));
+    await p.keyboard.press('Tab');
+    assert.equal(await loc('.active h2').textContent(),'Story 2');
     await click('#mode');
     await loc('.slide[data-distance="0"]').focus();
     await p.keyboard.press('ArrowRight');
     assert.equal(await loc('.slide:focus').getAttribute('data-distance'),'0');
     await click('#mode');
     await p.keyboard.press('/');
-    await loc('.search input').fill('Story 301');
+    await loc('.search input').fill('Yapım 301');
     assert.equal(await loc('.poster').count(),1);
     assert.equal(await loc('.poster').getAttribute('href'),'https://myanimelist.net/anime/301');
     await p.keyboard.press('Escape');
@@ -52,7 +58,7 @@ async function run(){
     await loc('#genre').selectOption('Fantasy');
     await loc('#sort').selectOption('name');
     await click('#large'); await click('#options');
-    assert.equal(await loc('.poster h2').first().textContent(),'Yapım 2');
+    assert.equal(await loc('.poster h2').first().textContent(),'Story 2');
     await p.getByText('Completed',{exact:true}).first().click();
     assert(await loc('.empty').isVisible());
     await click('.empty button');
@@ -61,15 +67,15 @@ async function run(){
     await p.evaluate(()=>{const d=document.createElement('dialog');document.body.append(d);d.showModal();});
     await loc('#app').waitFor({state:'hidden'}); await p.evaluate(()=>document.querySelector('dialog').close());
     await loc('#app').waitFor();
-    console.log('OK · gezinme, arama, tür, format, boş sonuç, MAL, modal');
+    console.log('OK · navigation, search, filters, empty state, native view, modal');
     calls.length=0;html=markup([row(2)]);
     await p.goto(base+'?status=6&order=1');await count(301);
     assert.deepEqual(calls,[0,300]);
     assert.equal(await loc('.tab[aria-pressed=true]').textContent(),'Plan to watch');
-    assert.equal(await loc('.poster h2').first().textContent(),'Yapım 2');
+    assert.equal(await loc('.poster h2').first().textContent(),'Story 2');
     await p.setViewportSize({width:360,height:740});
     await loc('.poster').first().tap();
-    assert.equal(await loc('.active h2').textContent(),'Yapım 2');
+    assert.equal(await loc('.active h2').textContent(),'Story 2');
     assert.equal(p.url(),base+'?status=6&order=1');
     assert(await loc('#scroll').evaluate(el=>el.scrollWidth<=el.clientWidth));
     html=markup(first);api=()=>({status:503,body:'unavailable'});
@@ -78,14 +84,14 @@ async function run(){
     api=()=>({json:[row(301)]});await click('#retry');await count(301);
     html=markup([row(2)]);api=()=>({status:503,body:'unavailable'});
     await p.goto(base+'?status=6');await loc('#retry').waitFor();
-    assert.equal(await loc('.poster h2').textContent(),'Yapım 2');
+    assert.equal(await loc('.poster h2').textContent(),'Story 2');
     api=()=>({json:[row(1),row(2)]});await click('#retry');await count(2);
     assert.equal(await loc('.poster').count(),1);
     assert.equal(calls.at(-1),0);
-    console.log('OK · durum URL, dokunma, ağ hatası, tekrarlanan sayfa, yeniden deneme');
+    console.log('OK · status URL, touch, network failure, duplicate page, retry');
     html='<div id="list_surround"></div>';api=()=>({json:[row(3)]});
     await p.goto(base);await count(1);
-    html=markup([{...row(4),anime_title:'<b>Uzun ad</b>',anime_image_path:'https://cdn.myanimelist.net.example/images/anime/1/1.jpg'}]);
+    html=markup([{...row(4),anime_title_eng:'',anime_title:'<b>Uzun ad</b>',anime_image_path:'https://cdn.myanimelist.net.example/images/anime/1/1.jpg'}]);
     await p.goto(base);await count(1);
     assert.equal(await loc('.poster h2').textContent(),'<b>Uzun ad</b>');
     assert.equal(await loc('.art').getAttribute('src'),null);
@@ -99,10 +105,91 @@ async function run(){
     await Promise.all([p.waitForEvent('framenavigated'),loc('#language').selectOption('en')]);
     await count(1);assert.equal(await loc('.tab[aria-pressed=true]').textContent(),'All');
     html=markup([]);await p.goto(base);await count(0);assert(await loc('.empty').isVisible());
-    html='<div>Private</div>';await p.goto(base);assert.equal(await loc('#anime-sahne').count(),0);
+    html='<div>Private</div>';await p.goto(base);
+    assert.equal(await loc('#mpg-starting').count(),0);assert.equal(await loc('#anime-sahne').count(),0);
     await p.goto(base.replace('/animelist/','/mangalist/'));assert.equal(await loc('#anime-sahne').count(),0);
+    // The toolbar must route to the signed-in user rather than the page owner.
+    const worker=browser.serviceWorkers()[0] || await browser.waitForEvent('serviceworker');
+    const launch=async body=>{
+      const target=await worker.evaluate(()=>{
+        let url;
+        const create=chrome.tabs.create;
+        try {
+          chrome.tabs.create=opts=>{url=opts.url;};
+          if(chrome.tabs.create===create) throw new Error('Could not intercept test tab');
+          chrome.action.onClicked.dispatch({});
+        } finally {chrome.tabs.create=create;}
+        return url;
+      });
+      assert.equal(target,'https://myanimelist.net/?mpg=profile');
+      const tab=await browser.newPage();
+      await tab.route('**/*',r=>r.fulfill({contentType:'text/html',body:r.request().url()===target?body:'<p>destination</p>'}));
+      await tab.goto(target,{waitUntil:'commit'});
+      return tab;
+    };
+    const mine=await launch('<a href="/profile/Wrong">Wrong person</a><div class="header-profile"><a class="header-profile-link" href="/profile/Visitor">Visitor</a></div>');
+    await mine.waitForURL('https://myanimelist.net/profile/Visitor',{timeout:4000});
+    await mine.close();
+    const login=await launch('<a id="malLogin" href="/login.php">Sign in</a>');
+    await login.waitForURL('**/login.php?from=*',{timeout:4000});
+    assert.equal(new URL(login.url()).searchParams.get('from'),'/?mpg=profile');
+    await login.close();
+
+    console.log('OK · toolbar account and signed-out login');
+
+    await p.setViewportSize({width:1280,height:800});
+    html=markup([{...row(31),anime_title_eng:'',score:9,anime_total_members:12345,anime_title:'Demo One',tags:'never saved'},row(32)]);
+    await p.goto(base);await count(2);
+    await click('#insights');
+    assert.deepEqual(await loc('.metric strong').allTextContents(),['2','12','8.30','9.00']);
+    await click('#insights');
+    await loc('.tile').first().hover();await loc('.tile .like').first().click();
+    await loc('#saved span').filter({hasText:'1'}).waitFor();
+    const stored=await worker.evaluate(()=>chrome.storage.local.get(null));
+    const record=stored['mpg.favorite.31'];
+    assert.equal(record.anime_title,'Demo One');
+    for(const field of ['score','status','tags','owner','num_watched_episodes','notes']) assert(!(field in record));
+    html=markup([row(33),row(34)]);
+    await p.goto(base.replace('test_user','other_list')); await count(2);
+    await click('#saved');
+    await loc('#feature-title').filter({hasText:'Demo One'}).waitFor();
+    assert.equal(await loc('.poster').count(),1);
+    assert.equal(await loc('.episodes').count(),0);
+    await click('#feature-open');assert.equal(await loc('.cinename').textContent(),'Demo One');
+    await click('#stage-heart');await loc('.empty').waitFor();
+    assert.equal(await loc('.poster').count(),0);
+    await click('#return');assert.equal(await loc('.poster').count(),2);
+    await p.keyboard.press('/');await loc('.search input').fill('Story 34');
+    await click('#random');
+    assert.equal(await loc('.cinename').getAttribute('href'),'https://myanimelist.net/anime/34');
+    await click('#stage-heart');await loc('#saved span').filter({hasText:'1'}).waitFor();
+    await click('#saved');await click('#return');
+    assert.equal(await loc('.search input').inputValue(),'Story 34');
+    assert(await loc('#stage').isVisible());
+    await click('#clear');await click('#mode');
+    await p.setViewportSize({width:375,height:800});await loc('#status-select').selectOption('6');
+    assert.equal(await loc('.poster').count(),1);
+    assert.equal(await loc('.tile .like').first().evaluate(e=>getComputedStyle(e).opacity),'1');
+    await loc('.tile .like').first().tap();
+    await p.waitForFunction(()=>document.querySelector('#anime-sahne').shadowRoot.querySelector('#saved span').textContent==='');
+    await loc('.tile .like').first().tap();
+    await p.waitForFunction(()=>document.querySelector('#anime-sahne').shadowRoot.querySelector('#saved span').textContent==='1');
+    await click('#saved');
+    assert.equal(await loc('#feature-title').getAttribute('href'),'https://myanimelist.net/anime/34');
+    assert(await loc('#scroll').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await click('#options');
+    await Promise.all([p.waitForEvent('framenavigated'),loc('#language').selectOption('tr')]);
+    await count(2);
+    await click('#saved');
+    await loc('#feature-title').filter({hasText:'Yapım 34'}).waitFor();
+    assert((await loc('#feature-meta').textContent()).includes('Fantastik'));
+    await worker.evaluate(()=>chrome.storage.local.remove('mpg.favorite.34'));
+    await loc('.empty').waitFor();
+    console.log('OK · stats, favorites, privacy, restore, filtered pick, mobile');
+
+
     assert.deepEqual(errors,[]);
-    console.log('OK · klasik şablon, güvenli metin, CDN, boş ve özel liste, kapsam');
+    console.log('OK · classic layout, safe rendering, CDN, empty and private lists, scope');
   } finally {await browser.close();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
