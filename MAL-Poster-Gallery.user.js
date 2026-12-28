@@ -1874,7 +1874,7 @@
     if (match && !state.saved && !state.duet && ['1','true'].includes(document.body.dataset.owner) &&
         owner.toLowerCase()===match[1].toLowerCase()) {
       const edit=action('',()=>editEntry(row,owner,next=>{
-        Object.assign(row,next,{updated:Math.floor(Date.now()/1000)});refresh();
+        items.set(row.id,{...row,...next,updated:Math.floor(Date.now()/1000)});refresh();
       }),'edit-entry');
       edit.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m4 16 12-12 4 4-12 12H4zM14 6l4 4"/></svg>';
       edit.title=t('Edit my list','Listemi düzenle');
@@ -4004,8 +4004,11 @@
   function listSnapshot(doc,id,reader) {
     if (!reader || account(doc).toLowerCase()!==reader.toLowerCase() || nativeGate(doc)) return null;
     const blocks=doc.querySelectorAll('#addtolist, .js-anime-addtolist-block');
-    const box=blocks.length===1?blocks[0]:!blocks.length?doc.querySelector('.js-user-status-block'):null;
+    const candidates=blocks.length?blocks:doc.querySelectorAll('.js-user-status-block');
+    const box=candidates.length===1?candidates[0]:null;
     if (!box || box.querySelector('#myinfo_anime_id')?.value!==String(id)) return null;
+    for (const key of ['anime_id','curstatus','status','score','watchedeps'])
+      if (box.querySelectorAll('#myinfo_'+key).length>1) return null;
     const val=k=>box.querySelector('#myinfo_'+k)?.value;
     const current=val('curstatus'),status=val('status'),score=val('score'),watched=val('watchedeps');
     const add=!!box.querySelector('.js-anime-add-button,.js-form-user-status-btn');
@@ -4409,6 +4412,7 @@
         !/^\d+$/.test(key) || (el.dataset.id && el.dataset.id!==key)) return;
     const article=make('article','read-post'),head=make('div','read-meta'),copy=make('div','read-copy');
     const jump=anchor('/forum/?goto=post&topicid='+id+'&id='+key,'#'+text(link).replace(/^#/,'').trim(),'read-number');
+    article.dataset.message=key;article.tabIndex=-1;
     const img=el.querySelector('.profile img'),images=picture(img,'user');
     if (images.length) head.append(poster({images}));
     head.append(readAuthor(el),make('span','',text(header.querySelector('.date'))),jump);
@@ -4436,15 +4440,15 @@
     links.setAttribute('role','navigation');
     links.setAttribute('aria-label',t('Pages','Sayfalar'));
     const now=Number(params.get(key) || (key==='p'?1:0));
-    for (const a of content.querySelectorAll('a[href*="'+key+'="]')) {
+    for (const a of content.querySelectorAll('a[href*="'+key+'="], a[rel~="prev"], a[data-ga-click-type="review-prev"]')) {
       if (a.closest('.forum-topic-message,.review-element,.forum_boardrow1')) continue;
       let u;
       try {u=new URL(a.getAttribute('href'),location.href);} catch {continue;}
       const route=readingRoute(u);
       if (!route || route.kind!==reading.kind || route.id!==reading.id || route.key!==reading.key || route.base!==reading.base ||
           u.pathname.replace(/\/$/,'')!==location.pathname.replace(/\/$/,'')) continue;
-      const pos=Number(u.searchParams.get(key));
-      if (pos!==now && u.searchParams.has(key)) paths.set(pos,u.pathname+u.search);
+      const pos=Number(u.searchParams.get(key)??(key==='p'?1:0));
+      if (pos!==now) paths.set(pos,u.pathname+u.search);
     }
     const sorted=[...paths.keys()].sort((a,b)=>a-b);
     const back=sorted.filter(n=>n<now).pop(),next=sorted.find(n=>n>now);
@@ -4569,6 +4573,17 @@
       tools.append(search,count);if (turns.childElementCount) tools.append(turns.cloneNode(true));main.append(tools);
     }
     if (kind==='thread') {
+      feed.addEventListener('click',e=>{
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button!==0) return;
+        const url=malURL(e.target.closest('a'));
+        if (!url || !/^\/forum\/?$/.test(url.pathname) || url.searchParams.get('topicid')!==id ||
+            url.searchParams.get('goto')!=='post') return;
+        const post=all.find(el=>el.dataset.message===url.searchParams.get('id'));
+        if (!post) return;
+        e.preventDefault();
+        if (post.hidden) {search.value='';filter();}
+        post.focus({preventScroll:true});post.scrollIntoView({block:'start'});
+      });
       const first=action(t('First post ↑','İlk mesaj ↑'),()=>scroller.scrollTo(0,0));
       const last=action(t('Last on page ↓','Sayfa sonu ↓'),()=>all.filter(a=>!a.hidden).at(-1)?.scrollIntoView({block:'end'}));
       side.append(first,last);
@@ -6409,6 +6424,7 @@
     .read-filter button {border-bottom:2px solid transparent;padding:7px 2px;border-radius:0}
     .read-filter [aria-pressed=true] {border-color:currentColor}
     .read-review,.read-post,.read-board,.read-topic {padding:28px 0;border-top:1px solid #ffe2c229;position:relative}
+    .read-post:focus {outline:0;border-top-color:#ffa455}
     .read-title {display:block;font-weight:650;line-height:1.22;letter-spacing:-.023em;font-size:23px;margin-bottom:10px;color:#fff8f0}
     .read-review.illustrated {padding-left:136px;min-height:215px}
     .read-title .art {width:112px;height:159px;inset:29px auto auto 0;border-radius:3px}
