@@ -4,6 +4,28 @@
 
 **[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
+## Update your list without leaving the anime
+
+Open an anime while signed in and choose your list status or **Add to list**. On your own poster grid, use the pencil. Change your status, enter an episode count or tap **+**, and pick a score from 1 to 10. **Clear** removes your score. Reached the final episode? Choose **Mark completed** to change the status too.
+
+![Changing the episode count and score in the gallery](docs/editor.gif)
+
+Only **Save to MAL** or **Add to my list** sends an update. **Esc** cancels before saving. The editor checks the signed-in account and entry again before submitting and reads the entry back. If the result is uncertain, reopen the editor to check it. Other open tabs and the original MAL view may need a refresh. The heart still saves a local favorite.
+
+[Editor screenshot](docs/editor.jpg) · [Video](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.2.0/Editor-preview.mp4)
+
+## Read the conversation
+
+Open **Forums** or **Reviews** from the header. From an anime, go straight to its own discussions or filter reviews by verdict. The colored bar counts only reviews on the current page. Use **Customize** to adjust reading size.
+
+![Review filters and scores for one anime](docs/reviews.jpg)
+
+Choose **Discuss** beside an episode to open its thread when MAL provides one. Find a post on the current page, open tagged spoilers individually and follow the page links. Unmarked spoilers may still appear. Use **Original page** for writing, voting, attachments and full formatting.
+
+![An episode thread with a closed spoiler](docs/discussion.jpg)
+
+The editor and reading previews use sample account details and example text. Navigation was tested on public MAL pages. List writes were tested with simulated responses only.
+
 ## From poster to cast
 
 Open [Hunter x Hunter (2011)](https://myanimelist.net/anime/11061) to try the new anime view. Hover a portrait to see who voices the character, then choose it to jump to the cast. **Full cast & dubs** lets you switch language and search by name. Choose **All languages** to include characters with no voice actor listed.
@@ -13,7 +35,7 @@ Open [Hunter x Hunter (2011)](https://myanimelist.net/anime/11061) to try the ne
 - **Watch trailer** opens a player on the page. Use **More trailers** for other promos or open the video on YouTube. Closing the player stops playback.
 - **Similar** shows recommendations from MAL members. The die picks one without opening a new page. **Related** separates sequels, other versions and adaptations from recommendations.
 - **Browse episodes** keeps titles hidden until you choose **Reveal titles**. The episode number opens the original MAL episode page.
-- The heart saves a local favorite. **My list** or **Add to list** brings you to the original MAL controls to make account changes there.
+- Choose the heart to save a local favorite. Use the list editor to change your MAL entry.
 - Choose **Customize** to move or hide sections, change poster size, switch off effects or start on the original page. **Esc** closes the player or menus before returning to MAL.
 
 ![Anime overview showing the poster, score, synopsis, trailer control and cast](docs/anime.jpg)
@@ -152,7 +174,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.1.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.2.0**.
 
 ### Automatic updates from GitHub
 
@@ -198,18 +220,18 @@ This build is unsigned. Firefox removes the temporary installation when it resta
 | Find shows you can finish soon | Choose **1–3 episodes left** for titles marked Watching or On hold with a known episode count. |
 | Enlarge covers or turn off tilt, reflections and edge glints | Use **Larger covers** or **Poster effects** in the sliders menu. Reduced motion disables animations by default. |
 | Switch between English and Turkish | Open **Language** in the sliders menu. Changing the language reloads the page. |
-| Edit or update your list | Click **MAL** to return to the original page. Refresh after editing. |
+| Edit or update your list | Click the pencil on your own poster or the list button on an anime page. |
 | Close a panel or leave focus view | Press **Esc**. |
 
 English is the default. Titles use the English name when available, with the original name searchable too. The gallery starts with MAL score unless you have an active custom order. Choose **List order** to follow the order returned by MAL. Links to a specific watch status open with that status selected. Other MAL filters are not imported.
 
 ## Privacy and compatibility
 
-The gallery runs on the MAL homepage, profile roots, anime lists, anime titles, seasons, top anime, characters and supported voice actor pages. It loads images from MAL’s CDN. The toolbar shortcut opens a dedicated MAL URL and follows the account link in the site header. No cookie permission is needed.
+The gallery runs on the MAL homepage, profile roots, anime lists, anime titles, seasons, top anime, characters, supported voice actor pages, forums and anime reviews. It loads images from MAL’s CDN. The toolbar shortcut opens a dedicated MAL URL and follows the account link in the site header. No cookie permission is needed.
 
 The gallery reads MAL’s existing page and uses structured metadata when available. It requests the additional cast, episode or video page only when you ask. Playing a trailer embeds YouTube’s privacy-enhanced player, which connects to YouTube. No player is loaded before that. The gallery may keep a scroll position and numeric filter indexes in the current history entry. It does not save the typed filter there.
 
-Unexpected pages, unsupported subpages, login screens and forms stay in the original layout. Some sections may be unavailable if MAL changes its markup. Use **Original page** for full biographies, edits, reviews and other site features.
+Unexpected pages, unsupported subpages, login screens and forms stay in the original layout. Some sections may be unavailable if MAL changes its markup. Use **Original page** for full biographies, advanced edits, posting and other site features.
 
 Home and profile pages use MAL’s account menu to identify the signed-in user. **Use my MAL watchlist** lets home and your own profile read your anime list. Automatic comparison on another profile requests both lists and your MAL profile for shared favorites. You can turn these features off independently. On an anime list, the extra lookup runs when you choose **Compare**. Gallery data requests stay on MAL and use your existing access. Lists load in pages and comparisons run in memory. Missing or incomplete data does not produce a match percentage.
 
@@ -217,7 +239,7 @@ Favorites belong to the browser profile, across lists and MAL logins. The extens
 
 When you arrange posters, the gallery saves the ordered anime IDs and whether the order is active. It uses a hash of the list username as the local key. The extension uses extension storage and the userscript uses MAL site storage. These arrangements are local and are separate from the favorites backup.
 
-It never edits your list or grants access to private lists. Manga lists are outside its scope. If an entry is unreadable or a page fails to load, the gallery shows a warning. If a custom layout causes trouble, [open an issue](https://github.com/Dogup/MAL-Poster-Gallery/issues) with your browser, list style and steps to reproduce. Please leave out personal account details.
+When you confirm a list edit, the gallery sends the anime ID, status, watched episode count, score and MAL’s anti-forgery token directly to MAL using your current session. It does not store the token or request a password. A failed confirmation never triggers an automatic repeat write. The editor uses MAL’s web controls and may stop working if they change. It does not grant extra access to private lists. Manga lists are outside its scope. If an entry is unreadable or a page fails to load, the gallery shows a warning. If a custom layout causes trouble, [open an issue](https://github.com/Dogup/MAL-Poster-Gallery/issues) with your browser, list style and steps to reproduce. Please leave out personal account details.
 
 ## Development
 
