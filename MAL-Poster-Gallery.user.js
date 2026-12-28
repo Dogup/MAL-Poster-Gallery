@@ -447,13 +447,13 @@
       else localStorage.removeItem(scope.key);
     } catch { warn(); }
   }
-  function sortRows(rows) {
-    if (state.sort==='custom') {
+  function sortRows(rows,sort=state.sort) {
+    if (sort==='custom') {
       const ids=layout().value?.ids || [];
       const positions=new Map(ids.map((id,i)=>[id,i]));
       return rows.sort((a,b)=>(positions.get(a.id)??ids.length)-(positions.get(b.id)??ids.length));
     }
-    return state.sort==='match'?rows:rows.sort(compare[state.sort]);
+    return sort==='match'?rows:rows.sort(compare[sort]);
   }
   function setSort(key) {
     const scope=layout();
@@ -481,7 +481,10 @@
       return;
     }
     const scope=layout(),previous=scope.value,oldSort=state.sort;
-    const all=sortRows(listRows());
+    const all=listRows();
+    // A temporary sort inside a filter only rearranges the visible subset
+    // of the saved layout, never the hidden slots of that layout.
+    sortRows(all,previous && shown.length<all.length?'custom':oldSort);
     const ids=shown.map(row=>row.id),slots=new Set(ids);
     const [id]=ids.splice(from,1);
     ids.splice(to,0,id);
@@ -505,7 +508,8 @@
     };
     apply(next,'custom');
     message(t('Moved to position ','Yeni konum · ')+fmt.format(to+1),()=>{
-      if (scope.value===next) apply(previous,oldSort);
+      if (scope.value?.ids===next.ids) apply(previous,oldSort);
+      else message(t('The order has changed since this move.','Bu taşımadan sonra sıra değişti.'));
     });
   }
   function refreshControls(total) {

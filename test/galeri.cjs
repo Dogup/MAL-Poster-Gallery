@@ -465,6 +465,21 @@ async function run(){
     await p.goto(base.replace('test_user','another'));await count(5);
     assert.deepEqual(await order(),[1,2,3,4,5]);
     await p.goto(base);await count(5);
+    // Sorting a filtered view must not rewrite hidden slots of a saved layout.
+    await slidePoster(1,3);
+    assert.deepEqual(await order(),[5,1,4,2,3]);
+    const selectSort=async key=>{
+      await click('#options');await loc('#sort').selectOption(key);await click('#options');
+    };
+    await selectSort('name');
+    await loc('.tab').filter({hasText:'Completed'}).click();
+    await slidePoster(2,1);
+    await loc('.tab').filter({hasText:/^All$/}).click();
+    assert.deepEqual(await order(),[1,5,4,2,3]);
+    await selectSort('score');await click('#undo');
+    await selectSort('custom');
+    await p.reload();await count(5);
+    assert.deepEqual(await order(),[5,1,4,2,3]);
     await click('#options');await click('#forget-order');await click('#options');
     await p.reload();await count(5);
     assert.deepEqual(await order(),[1,2,3,4,5]);
