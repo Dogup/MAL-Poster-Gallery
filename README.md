@@ -4,14 +4,25 @@
 
 **[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
-## Try a show without leaving the season
+## Peek at a show wherever you find it
 
-Hover a poster on [Season](https://myanimelist.net/anime/season) or [Top anime](https://myanimelist.net/topanime.php). On a touch screen, tap **•••**. Keyboard users can tab to a poster and close its preview with **Esc**. Choose the title to open the anime.
+Hover an anime poster on a list, a profile, the home page, [Season](https://myanimelist.net/anime/season), the charts or a related series. Try a cover in MAL search too. A single preview follows the active poster. Move away or press **Esc** to close it.
 
-![Season preview with inline favorites and a second poster](docs/season.gif)
+![Quick view on a season poster](docs/season.gif)
 
-- The preview uses the current page. Season cards can show a synopsis, studio, runtime and episode count. Search by studio or title. Missing details stay blank.
-- Choose **Trailer** to load available promos, **My list** to update your entry, or the heart for a local favorite. **Reviews** and **Discuss** open the conversation for that anime. [Full-size preview](docs/season.jpg) · [Video](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.3.0/Season-preview.mp4)
+- **Synopsis & more** fetches missing details from MAL on demand. The preview reuses them for that title until you leave the page. Hovering alone reads the page you already have.
+- **My list** edits your own entry when the gallery recognizes your account. The heart saves a local favorite. On list posters the progress bar belongs to the named list owner.
+- Open **Reviews**, **Discuss** or **Trailer** when available. With the keyboard, focus a poster and use **Alt + ↓** to enter the panel. On touch, tap **•••** on a catalog card or hold a regular poster link briefly. Swipeable carousels keep their drag gestures.
+
+[Full-size season preview](docs/season.jpg) · [Video](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.3.0/Season-preview.mp4)
+
+## Vote in a discussion or start one
+
+Open an [episode discussion](https://myanimelist.net/forum/?topicid=504255). **View results** shows the distribution without voting. Go back to the options, choose one and press **Cast vote** when signed in. If a vote cannot be confirmed, check the thread before trying again.
+
+![An episode poll with percentages and vote counts above the conversation](docs/poll.jpg)
+
+Choose **New topic** from an anime’s discussion tab or a board that offers the editor. The themed panel loads MAL’s own form, including any poll controls MAL offers. MAL decides who can post and handles publication. Unsubmitted title and message text stay in this tab until navigation or reload. [Poll options](docs/vote.jpg)
 
 ## Reply or write a review
 
@@ -19,7 +30,7 @@ In a supported MAL forum timeline, choose **Post a reply**, **Reply** or **Quote
 
 ![Reply with a removable quotation and a separate draft](docs/quote.jpg)
 
-Only **Post reply** sends a public message. The gallery rechecks the account, topic and reply target first. If MAL does not confirm the result, check the topic before trying again. The gallery never resends a message on its own.
+Choose **Post reply** to publish your reply. The gallery rechecks the account, topic and reply target first. If MAL does not confirm the result, check the topic before trying again. The gallery never resends a message on its own.
 
 From an anime or its reviews tab, choose **Write a review**. MAL’s own review form opens inside a themed panel so its rating, spoiler, eligibility and publishing rules still apply. Sign in first. If MAL blocks embedding or does not provide the editor, follow the link to MAL.
 
@@ -39,7 +50,7 @@ Open **Forums** or **Reviews** from the header. From an anime, go straight to it
 
 ![Review filters and scores for one anime](docs/reviews.jpg)
 
-Choose **Discuss** beside an episode to open its thread when MAL provides one. Find a post on the current page, open tagged spoilers individually and follow the page links. Unmarked spoilers may still appear. Use **Original page** for starting a new topic, voting, attachments and full formatting.
+Choose **Discuss** beside an episode to open its thread when MAL provides one. Find a post on the current page, open tagged spoilers individually and follow the page links. Unmarked spoilers may still appear. Use **Original page** for unsupported boards, attachments and full formatting.
 
 ![An episode thread with a closed spoiler](docs/discussion.jpg)
 
@@ -193,7 +204,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.3.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.4.0**.
 
 ### Automatic updates from GitHub
 
@@ -246,7 +257,7 @@ English is the default. Titles use the English name when available, with the ori
 
 ## Privacy and compatibility
 
-The gallery runs on the MAL homepage, profile roots, anime lists, anime titles, seasons, top anime, characters, supported voice actor pages, forums and anime reviews. It loads images from MAL’s CDN. The toolbar shortcut opens a dedicated MAL URL and follows the account link in the site header. No cookie permission is needed.
+The gallery runs on the MAL homepage, profile roots, anime lists, anime titles, seasons, top anime, characters, supported voice actor pages, forums and anime reviews. On other MAL paths, including anime search, the script can attach a preview to recognizable anime image links while leaving the original layout in place. It skips login and account forms. It loads images from MAL’s CDN. The toolbar shortcut opens a dedicated MAL URL and follows the account link in the site header. No cookie permission is needed.
 
 The gallery reads MAL’s existing page and uses structured metadata when available. It requests the additional cast, episode or video page only when you ask. Playing a trailer embeds YouTube’s privacy-enhanced player, which connects to YouTube. No player is loaded before that. The gallery may keep a scroll position and numeric filter indexes in the current history entry. It does not save the typed filter there.
 
@@ -258,12 +269,12 @@ Favorites belong to the browser profile, across lists and MAL logins. The extens
 
 When you arrange posters, the gallery saves the ordered anime IDs and whether the order is active. It uses a hash of the list username as the local key. The extension uses extension storage and the userscript uses MAL site storage. These arrangements are local and are separate from the favorites backup.
 
-Forum drafts stay in page memory. A confirmed forum reply sends your message, topic and reply identifiers, reply count and MAL’s anti-forgery token to MAL. The review panel uses a same-origin MAL frame with its own form. Posting may make your content public.
+Forum drafts stay in page memory. A confirmed forum reply sends your message, topic and reply identifiers, reply count and MAL’s anti-forgery token to MAL. The review and topic panels use same-origin MAL frames with their own forms. Voting sends the option ID and anti-forgery token to MAL after checking the current account, thread and available options. Public pages were tested live. Publishing and voting were tested with simulated accounts and responses. Posting may make your content public.
 
 When you confirm a list edit, the gallery sends the anime ID, status, watched episode count, score and MAL’s anti-forgery token directly to MAL using your current session. It does not store the token or request a password. A failed confirmation never triggers an automatic repeat write. The editor uses MAL’s web controls and may stop working if they change. It does not grant extra access to private lists. Manga lists are outside its scope. If an entry is unreadable or a page fails to load, the gallery shows a warning. If a custom layout causes trouble, [open an issue](https://github.com/Dogup/MAL-Poster-Gallery/issues) with your browser, list style and steps to reproduce. Please leave out personal account details.
 
 ## Development
 
-The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs` and `node test/anime.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
+The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs` `node test/anime.cjs`, `node test/community.cjs`, `node test/writing.cjs`, `node test/discovery.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
 
 MAL Poster Gallery is an independent project unaffiliated with MyAnimeList.

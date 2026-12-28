@@ -2,29 +2,13 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      2.3.0
+// @version      2.4.0
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
 // @supportURL   https://github.com/Dogup/MAL-Poster-Gallery/issues
-// @match        https://myanimelist.net/
-// @match        https://www.myanimelist.net/
-// @match        https://myanimelist.net/animelist/*
-// @match        https://www.myanimelist.net/animelist/*
-// @match        https://myanimelist.net/profile/*
-// @match        https://www.myanimelist.net/profile/*
-// @match        https://myanimelist.net/anime/*
-// @match        https://www.myanimelist.net/anime/*
-// @match        https://myanimelist.net/topanime.php*
-// @match        https://www.myanimelist.net/topanime.php*
-// @match        https://myanimelist.net/character/*
-// @match        https://www.myanimelist.net/character/*
-// @match        https://myanimelist.net/people/*
-// @match        https://www.myanimelist.net/people/*
-// @match        https://myanimelist.net/forum*
-// @match        https://www.myanimelist.net/forum*
-// @match        https://myanimelist.net/reviews.php*
-// @match        https://www.myanimelist.net/reviews.php*
+// @match        https://myanimelist.net/*
+// @match        https://www.myanimelist.net/*
 // @run-at       document-start
 // @noframes
 // @grant        none
@@ -62,7 +46,7 @@
     if (!/^\/forum\/?$/.test(url.pathname)) return null;
     if (!keys.length) return {kind:'forums'};
     const key=['board','subboard','animeid','topicid'].find(number);
-    if (key && keys.every(k=>k===key || k==='show' && /^\d{1,8}$/.test(p.get(k)) ||
+    if (key && keys.every(k=>k===key || key==='topicid' && k==='pollresults' && p.get(k)==='1' || k==='show' && /^\d{1,8}$/.test(p.get(k)) ||
         key!=='topicid' && k==='sort' && /^(post|reply|title|time|date|replies)$/.test(p.get(k))))
       return {kind:key==='topicid'?'thread':'board',key,id:p.get(key)};
     return null;
@@ -70,7 +54,31 @@
   const reading=readingRoute(new URL(location.href));
   const catalog=!!(ranking || season || person || reading);
   const explore=!!(anime || catalog);
-  if ((!match && !profile && !home && !explore) || window.top !== window || document.getElementById('anime-sahne')) return;
+  const previewOnly=!match && !profile && !home && !explore;
+  if (window.top!==window || document.getElementById('anime-sahne')) return;
+  function nativeCover(target) {
+    const a=target?.closest?.('a[href]');
+    if (!a || a.closest('form,[contenteditable],.forum-topic-message,.comment,.spoiler,.user-profile-about') ||
+        !a.querySelector('img') || !a.closest('#content,main,.widget-container')) return;
+    try {
+      const u=new URL(a.getAttribute('href'),location.origin);
+      if (u.origin===location.origin && !u.username && !u.password && /^\/anime\/[1-9]\d{0,8}(?:\/[^/]+)?\/?$/.test(u.pathname)) return a;
+    } catch { /* Skip malformed links. */ }
+  }
+  // On other MAL screens do nothing until a real anime image link is used.
+  let firstCover;
+  if (previewOnly) {
+    if (/^\/(?:login|register|account|password|ownlist|editprofile|panel|mymessages|myreviews|dbchanges)/i.test(location.pathname)) return;
+    firstCover=await new Promise(resolve=>{
+      const events=['pointerover','focusin','pointerdown'];
+      const begin=e=>{
+        if (!nativeCover(e.target) || nativeGate()) return;
+        for (const name of events) document.removeEventListener(name,begin,true);
+        resolve(e);
+      };
+      for (const name of events) document.addEventListener(name,begin,true);
+    });
+  }
   if (document.getElementById('mpg-starting')) return;
   const dialogSelector='#qc-cmp2-main [role="dialog"], .qc-cmp-cleanslate [role="dialog"], .fc-consent-root [role="dialog"], dialog[open]:modal';
   const hasDialog=()=>[...document.querySelectorAll(dialogSelector)].some(el=>el.getClientRects().length);
@@ -86,7 +94,7 @@
     @media(prefers-reduced-motion:reduce){svg{opacity:.88;animation:none}}
   </style><div role="status" aria-label="MAL Poster Gallery"><svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M2 6 Q2 3 4 4 L9 7 Q12 6 15 7 L20 4 Q22 3 22 6 L21 15 Q20 19 12 22 Q4 19 3 15Z M5 10 Q5 15 11 15 Q10 11 5 10 M19 10 Q19 15 13 15 Q14 11 19 10"/></svg></div>`;
   const sessionSettings=new Map();
-  let nativeFirst=!!((home && setting('autoHome')==='off') || (anime && setting('autoAnime')==='off') || (catalog && setting(reading?'autoReading':'autoCatalog')==='off')), expired=nativeFirst;
+  let nativeFirst=previewOnly || !!((home && setting('autoHome')==='off') || (anime && setting('autoAnime')==='off') || (catalog && setting(reading?'autoReading':'autoCatalog')==='off')), expired=nativeFirst;
   const timeout=setTimeout(()=>{
     // Fail open on unrecognized or stalled documents. Never replace a page after the visitor starts using it.
     expired=nativeFirst=true;
@@ -314,7 +322,7 @@
           <span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 2.3.0</small>
+          <small id="version">MAL Poster Gallery · 2.4.0</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -960,11 +968,14 @@
     try { return JSON.parse(value); } catch { return null; }
   }
   function favoriteChanged() {
-    if (home || explore) {portal?.shelf?.();return;}
+    previews.shelf();
+    if (!match) {portal?.shelf?.();return;}
     paintFavorites();
     if (state.saved && !release) refresh();
   }
-  async function loadFavorites() {
+  let favoriteLoad;
+  function loadFavorites() {return favoriteLoad ||= readFavorites();}
+  async function readFavorites() {
     try {
       if (storeAPI) {
         const records=await storeAPI.get(null);
@@ -1240,6 +1251,7 @@
     focusAt(picks.pop());
   }
   function drawShowcase() {
+    if (state.saved) previews.close();
     const shelf=$('#showcase');
     shelf.hidden=!state.saved || state.focus || !shown.length;
     $('#shelf-bar').hidden=shelf.hidden;
@@ -1308,8 +1320,10 @@
   }
 
 
+  const artData=new WeakMap();
   function poster(row,priority=false) {
     const img=make('img','art');
+    artData.set(img,row);
     img.alt=''; img.decoding='async'; img.loading=priority?'eager':'lazy';
     if (priority) img.fetchPriority='high';
     let n=0;
@@ -1913,6 +1927,7 @@
   }
   function render(reset,previousRows=[]) {
     stopDial();endSummon();endRelease();
+    if (reset) previews.close();
     hideActive();
     const y=reset?0:scroller.scrollTop;
     app.classList.toggle('large',state.large);
@@ -2310,6 +2325,7 @@
   $('#stage').addEventListener('pointerdown',e=>{
     if (!e.isPrimary || e.button!==0 || e.ctrlKey || e.metaKey || e.altKey || shown.length<2) return;
     if (!e.target.closest('#reel,#ticks')) {stopDial();return;}
+    previews.close();
     const regrab=!!dial?.moving,pos=dial?.position??state.index;
     if (dial) cancelAnimationFrame(dial.raf);
     dial={pointer:e.pointerId,initial:pos,position:pos,x:e.clientX,y:e.clientY,last:e.timeStamp,
@@ -2351,6 +2367,7 @@
     const row=shown[state.index];
     if (!row) return;
     stopShine();
+    previews.close();
     const focusPoster=reel.contains(root.activeElement);
     const keep=new Set();
     const total=shown.length;
@@ -2564,7 +2581,7 @@
     poster.scrollIntoView({block:'nearest'});
   }
   function keydown(e) {
-    if (root.querySelector('.list-editor[open]')) return;
+    if (root.querySelector('dialog[open]')) return;
     if (dial?.moving) {
       stopDial();
       if (e.key==='Escape') {e.preventDefault();e.stopPropagation();return;}
@@ -2574,6 +2591,8 @@
       return;
     }
     if (app.hidden || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+    if (e.key==='Escape' && previews.escape()) {e.preventDefault();e.stopPropagation();return;}
+    if (root.activeElement?.closest('.quick-view')) return;
     const tag=root.activeElement?.tagName;
     const tile=root.activeElement?.closest('.tile');
     const index=state.focus?state.index:tile?Number(tile.dataset.index):active?state.index:state.saved?featureIndex:-1;
@@ -2626,7 +2645,7 @@
     }
     app.hidden=!open;
     if (open) portal?.show(); else portal?.hide();
-    if (!open) {cancelDrag();stopDial();endSummon();endRelease();}
+    if (!open) {previews.close();cancelDrag();stopDial();endSummon();endRelease();}
     scheduleSky();
     if(open) { scroller.focus({preventScroll:true}); if (match) requestAnimationFrame(fillViewport); }
     else if (!blocked) $('#resume').focus({preventScroll:true});
@@ -2802,7 +2821,9 @@
     const image=a.querySelector('img');
     const title=str(a.closest('.btn-fav')?.title) || text(a.querySelector('.title')) || str(image?.alt) ||
       text(a.parentElement?.querySelector('.data > a')) || str(a.title) || text(a);
-    return {id:+parts[2],kind,url:'/'+kind+'/'+Number(parts[2]),title:title || '#'+parts[2],images:picture(image,kind),sub:text(a.querySelector('.users'))};
+    const path=safePath(a).replace(/\/$/,'');
+    const base=kind==='anime' && /^\/anime\/[1-9]\d*\/[^/]+$/.test(path)?path:'';
+    return {id:+parts[2],base,kind,url:'/'+kind+'/'+Number(parts[2]),title:title || '#'+parts[2],images:picture(image,kind),sub:text(a.querySelector('.users'))};
   }
   function profileBlocks(doc,name) {
     const pane=doc.querySelector('#content > .content-container');
@@ -3119,7 +3140,7 @@
 
   function openPortal(reader) {
     app.classList.add('profile-view');
-    if (home || explore) app.append(toast);
+    app.append(toast);
     if (explore) app.classList.add('anime-view');
     if (home) app.classList.add('home-view');
     const caption=reading?t('Community','Topluluk'):catalog?t('Discover','Keşfet'):anime?t('Anime details','Anime ayrıntıları'):home?t('MyAnimeList home','MyAnimeList ana sayfası'):t('MyAnimeList profile','MyAnimeList profili');
@@ -3792,7 +3813,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 2.3.0'));
+    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 2.4.0'));
     return {apply,hidden};
   }
 
@@ -4140,22 +4161,21 @@
   function nativeGate(doc=document) {
     return !!doc.querySelector('#challenge-form, #challenge-running, #cf-wrapper, form input[type="password"], #loginForm, input[autocomplete="current-password"]');
   }
-  function animeInfo() {
-    const id=Number(anime[1]);
-    const canonical=document.querySelector('link[rel~="canonical"]')?.getAttribute('href');
-    const meta=k=>str(document.querySelector('meta[property="og:'+k+'"]')?.content);
+  function animeInfo(doc=document,id=Number(anime[1])) {
+    const canonical=doc.querySelector('link[rel~="canonical"]')?.getAttribute('href');
+    const meta=k=>str(doc.querySelector('meta[property="og:'+k+'"]')?.content);
     const identity=[canonical,meta('url')].filter(Boolean).map(animePath);
     const valid=p=>new RegExp('^/anime/'+id+'(?:/[^/]+)?$').test(p);
     if (!identity.every(valid)) return null;
-    if (nativeGate()) return null;
-    const content=document.querySelector('#content') || document.querySelector('main') || document.body;
+    if (nativeGate(doc)) return null;
+    const content=doc.querySelector('#content') || doc.querySelector('main') || doc.body || doc;
     const sidebar=content.querySelector('.leftside') || content;
-    const titleNode=document.querySelector('h1.title-name,[itemprop="name"] h1,.h1-title h1');
-    const schema=[...document.querySelectorAll('script[type="application/ld+json"]')].flatMap(el=>{
+    const titleNode=doc.querySelector('h1.title-name,[itemprop="name"] h1,.h1-title h1');
+    const schema=[...doc.querySelectorAll('script[type="application/ld+json"]')].flatMap(el=>{
       const obj=decode(el.textContent);
       return obj?.['@graph'] || obj || [];
     }).find(o=>['Movie','TVSeries','TVSeason','CreativeWork','Product'].includes(o?.['@type']) && valid(animePath(o.url)));
-    const title=text(titleNode) || str(schema?.name) || meta('title') || text(document.querySelector('h1'));
+    const title=text(titleNode) || str(schema?.name) || meta('title') || text(doc.querySelector('h1'));
     const cover=picture(sidebar.querySelector('img[itemprop="image"]') || content.querySelector('a[href$="/pics"] img'),'anime')[0] ||
       meta('image') || str(schema?.image?.url) || str(schema?.image);
     const desc=content.querySelector('[itemprop="description"],.synopsis,.anime-description');
@@ -4165,7 +4185,7 @@
     if (!schema && !desc && !sidebar.querySelector('img[itemprop="image"],a[href$="/pics"] img,[itemprop="ratingValue"]')) return null;
     const tab=[...content.querySelectorAll('a[href*="/characters"],a[href*="/video"]')]
       .map(a=>safePath(a).replace(/\/(?:characters|video)\/?$/,'')).find(p=>valid(p) && p.split('/').length===4);
-    const base=identity.find(p=>p.split('/').length===4) || tab || animePath(location.href);
+    const base=identity.find(p=>p.split('/').length===4) || tab || (doc===document?animePath(location.href):'');
     const fields=new Map();
     for (const tag of sidebar.querySelectorAll('.dark_text,dt')) {
       const key=text(tag).replace(/:$/,'');
@@ -4178,7 +4198,7 @@
     const rating=Number(text(content.querySelector('[itemprop="ratingValue"],.stats-block .score-label')) || schema?.aggregateRating?.ratingValue);
     const year=(field('Premiered')+' '+field('Aired')+' '+str(schema?.datePublished)).match(/\b(?:19|20)\d{2}\b/)?.[0];
     const members=field('Members') || text(content.querySelector('.numbers.members strong'));
-    const row=normalize({anime_id:id,anime_title:title,anime_title_eng:text(document.querySelector('.title-english')),
+    const row=normalize({anime_id:id,anime_title:title,anime_title_eng:text(doc.querySelector('.title-english')),
       anime_image_path:cover,anime_score_val:rating>0 && rating<=10?rating:0,anime_season:{year},anime_num_episodes:field('Episodes'),
       anime_media_type_string:field('Type'),genres:rawGenres.map(name=>({name})),anime_total_members:members.replace(/,/g,'')});
     const ranked=text(content.querySelector('.numbers.ranked strong')) || field('Ranked').split(/\s/)[0];
@@ -4374,7 +4394,7 @@
     if (/^\/(?:anime|manga)\/\d+/.test(path)) {
       const name=anchor(path,text(title),'read-title');
       const images=picture(el.querySelector('.thumb-right img'),'anime');
-      if (images.length) {article.classList.add('illustrated');name.prepend(poster({images}));}
+      if (images.length) {article.classList.add('illustrated');name.prepend(poster({images,title:text(title),id:+path.split('/')[2],url:path,base:path}));}
       article.append(name);
     }
     const verdict=['recommended','mixed-feelings','not-recommended'].find(k=>el.querySelector('.tags .'+k))||'other';
@@ -4408,37 +4428,57 @@
   }
   // Use MAL's live form inside the gallery. Keep its own eligibility checks,
   // preview, validation, hidden inputs and submission handler intact.
+  function topicAction(content,title) {
+    const animeId=reading.base?.split('/')[2] || (reading.key==='animeid'?reading.id:'');
+    const keys=animeId?['anime_id']:reading.key==='board'?['board','board_id','boardid']:['subboard','subboard_id','subboardid'];
+    const id=animeId || reading.id;
+    // Never infer posting rights from the existence of a discussion board.
+    const links=[...content.querySelectorAll('a[href*="action=post"]')].filter(a=>!a.closest('.forum-topic-message,.forum_boardrow1,.review-element'));
+    for (const a of links) {
+      let url;
+      try {url=new URL(a.getAttribute('href'),location.href);} catch {continue;}
+      const p=url.searchParams,key=keys.find(k=>p.get(k)===id);
+      if (url.origin===location.origin && !url.username && !url.password && !url.hash && /^\/forum\/?$/.test(url.pathname) &&
+          key && p.size===2 && p.get('action')==='post') return writingAction(title,'/forum/?action=post&'+key+'='+id,{key,id});
+    }
+    if (reading.base && animeId && !links.length)
+      return writingAction(title,'/forum/?action=post&anime_id='+animeId,{key:'anime_id',id:animeId});
+  }
   function reviewAction(id,title) {
     if (!/^[1-9]\d{0,8}$/.test(id)) return null;
-    const path='/myreviews.php?seriesid='+id+'&go=write';
+    return writingAction(title,'/myreviews.php?seriesid='+id+'&go=write');
+  }
+  function writingAction(title,path,topic) {
+    const id=topic?.id || new URL(path,location.origin).searchParams.get('seriesid');
+    const label=topic?t('New topic','Yeni konu'):t('Write a review','İnceleme yaz');
     const reader=account();
-    const open=action(t('Write a review','İnceleme yaz'),launch,'write-review');
-    let draft='',attempted=false;
+    const open=action(label,launch,topic?'new-topic post-primary':'write-review');
+    let draft='',subject='',attempted=false;
     function launch() {
       if (root.querySelector('.writing-window')) return;
-      const {dlg}=writingDialog('review-window',title,t('Write a review','İnceleme yaz')+(reader?' / '+reader:''));
-      const note=make('div','post-notice',t('Opening review editor…','İnceleme editörü açılıyor…'));
+      const {dlg}=writingDialog('review-window',title,label+(reader?' / '+reader:''));
+      const note=make('div','post-notice',topic?t('Opening topic editor…','Konu editörü açılıyor…'):t('Opening review editor…','İnceleme editörü açılıyor…'));
       note.setAttribute('role','status');dlg.append(note);
       const frame=make('iframe','review-form');
-      frame.title=t('MAL review editor','MAL inceleme editörü');
+      frame.title=topic?label:t('MAL review editor','MAL inceleme editörü');
       frame.setAttribute('sandbox','allow-same-origin allow-scripts allow-forms');
       frame.hidden=true;
       const fallback=msg=>{
         note.textContent=msg;
-        const link=anchor(path,t('Open review editor on MAL ↗','MAL inceleme editörünü aç ↗'),'profile-all');
+        const link=anchor(path,topic?t('Open topic editor on MAL ↗','MAL konu editörünü aç ↗'):t('Open review editor on MAL ↗','MAL inceleme editörünü aç ↗'),'profile-all');
         link.target='_blank';link.rel='noopener noreferrer';note.append(' ',link);
         if (draft && !dlg.querySelector('.review-rescue')) {
-          const copy=make('textarea','review-rescue');copy.value=draft;copy.readOnly=true;
-          copy.setAttribute('aria-label',t('Review draft','İnceleme taslağı'));dlg.append(copy);
+          const copy=make('textarea','review-rescue');copy.value=subject?subject+'\n\n'+draft:draft;copy.readOnly=true;
+          copy.setAttribute('aria-label',topic?label:t('Review draft','İnceleme taslağı'));dlg.append(copy);
         }
       };
-      const error=t('Could not verify the review editor.','İnceleme editörü doğrulanamadı.');
+      const error=topic?t('Could not verify the topic editor.','Konu editörü doğrulanamadı.'):t('Could not verify the review editor.','İnceleme editörü doğrulanamadı.');
       let loaded=false;
       const timer=setTimeout(()=>{if(!loaded)fallback(error);},18000);
       dlg.onclose=()=>{clearTimeout(timer);dlg.remove();};
       dlg.showModal();
       if (!reader) {
-        clearTimeout(timer);note.textContent=t('Sign in to write a review.','İnceleme yazmak için giriş yap.');
+        clearTimeout(timer);note.textContent=topic?t('Sign in to start a topic.','Konu açmak için giriş yap.'):t('Sign in to write a review.','İnceleme yazmak için giriş yap.');
         const login=anchor('/login.php?from='+encodeURIComponent(path),t('Log in','Giriş yap'),'profile-all');
         note.append(' ',login);return;
       }
@@ -4450,11 +4490,33 @@
           if (!doc || doc.location.origin!==location.origin || nativeGate(doc) || account(doc)!==reader)
             return fallback(t('Check your MAL login.','MAL oturumunu kontrol et.'));
           const url=new URL(doc.location.href),content=doc.querySelector('#content');
-          if (!content || (!loaded && (url.pathname!=='/myreviews.php' || url.searchParams.get('seriesid')!==String(id))) ||
-              (url.searchParams.has('seriesid') && url.searchParams.get('seriesid')!==String(id))) return fallback(error);
-          const input=content.querySelector('#review_text,.js-write_a_review textarea,textarea[name="review_text"]');
-          const visibleForm=content.querySelector('.js-write_a_review')||input;
-          if (visibleForm && (url.pathname!=='/myreviews.php' || doc.querySelector('input[name="review_type"]')?.value==='manga')) return fallback(error);
+          if (!content) return fallback(error);
+          let input,visibleForm,heading;
+          if (topic) {
+            if (loaded && readingRoute(url)?.kind==='thread') {
+              note.replaceChildren(anchor(url.pathname+url.search,t('Open discussion →','Tartışmayı aç →'),'profile-all'));
+              clearTimeout(timer);return;
+            }
+            const p=url.searchParams;
+            if (!/^\/forum\/?$/.test(url.pathname) || p.getAll(topic.key).length!==1 || p.get(topic.key)!==id ||
+                p.get('action')!=='post' || p.size!==2) return fallback(error);
+            const fields=content.querySelectorAll('form textarea:not([disabled])');
+            if (fields.length===1) {
+              input=fields[0];visibleForm=input.form;
+              const dest=new URL(visibleForm.getAttribute('action')||url,url);
+              if (dest.origin!==location.origin || dest.username || dest.password || !/^\/forum\/?$/.test(dest.pathname) ||
+                  dest.searchParams.getAll(topic.key).some(v=>v!==id) ||
+                  [...visibleForm.elements].some(el=>el.name===topic.key && el.value!==id)) return fallback(error);
+              heading=visibleForm.querySelector('input[name*="title" i]:not([type=hidden]),input[name*="subject" i]:not([type=hidden])');
+              heading?.addEventListener('input',()=>{subject=heading.value;});
+            } else if (fields.length || !loaded || !attempted) return fallback(error);
+          } else {
+            if ((!loaded && (url.pathname!=='/myreviews.php' || url.searchParams.get('seriesid')!==id)) ||
+                (url.searchParams.has('seriesid') && url.searchParams.get('seriesid')!==id)) return fallback(error);
+            input=content.querySelector('#review_text,.js-write_a_review textarea,textarea[name="review_text"]');
+            visibleForm=content.querySelector('.js-write_a_review')||input;
+            if (visibleForm && (url.pathname!=='/myreviews.php' || doc.querySelector('input[name="review_type"]')?.value==='manga')) return fallback(error);
+          }
           const style=doc.createElement('style');
           style.textContent=reviewTheme();
           doc.head.append(style);
@@ -4471,12 +4533,13 @@
           if (input) {
             const restore=()=>{
               if (input.value || input.disabled) return;
+              if (heading && !heading.value) heading.value=subject;
               input.value=draft;
               input.dispatchEvent(new Event('input',{bubbles:true}));
             };
             // A submit event also fires on validation failures. Retain the
             // draft in memory and never reinsert an attempted post silently.
-            if (!input.value && draft && !input.disabled) {
+            if (!input.value && (draft || subject) && !input.disabled) {
               if (!attempted) restore();
               else {
                 const recover=action(t('Restore last draft','Son taslağı getir'),()=>{
@@ -4506,6 +4569,114 @@
       '#content :is(button[type=submit],input[type=submit]){background:#ffa456!important;color:#291407!important}#content :focus-visible{outline:2px solid #ffae63!important;outline-offset:2px}'+
       '@media(max-width:600px){#content :is(table,tbody,tr,td){display:block!important;width:auto!important;white-space:normal!important}#content{padding:6px!important}}';
   }
+  // MAL exposes an option list or a tally, depending on account and vote state.
+  function readPoll(doc,topic) {
+    const one=sel=>{const nodes=doc.querySelectorAll(sel);return nodes.length===1?nodes[0]:null;};
+    const box=one('#content .forum > .topic-poll');
+    if (!box || one('#topicId')?.value!==topic) return;
+    const question=text(box.querySelector('.topic-poll-question'));
+    const choices=[...box.querySelectorAll('.topic-poll-option:not(.total)')].map(el=>{
+      const button=el.querySelector('.topic-poll-button,.topic-poll-choice,.js-topic-poll-vote');
+      const label=text(button).replace(/^(\d)(?=[^\d\s])/,'$1 · ');
+      const ratio=text(el.querySelector('.ratio')),count=text(el.querySelector('.number'));
+      const id=button?.dataset.id;
+      const enabled=button?.matches('.js-topic-poll-vote:not(:disabled):not([aria-disabled=true])') && /^[1-9]\d*$/.test(id);
+      return {id,label,ratio,count,enabled};
+    });
+    if (!question || choices.length<2 || choices.some(c=>!c.label)) return;
+    const tally=choices.every(c=>/^\d{1,3}(?:\.\d+)?%$/.test(c.ratio) && parseFloat(c.ratio)<=100);
+    const total=text(box.querySelector('.total .number')),average=text(box.querySelector('.total .ratio'));
+    const reader=account(doc),member=one('#memId')?.value,token=one('meta[name="csrf_token"]')?.content;
+    const allowed=!tally && !nativeGate(doc) && reader && token && /^[1-9]\d*$/.test(member) &&
+      ['','0'].includes(one('#topicLocked')?.value) && choices.every(c=>c.enabled) &&
+      new Set(choices.map(c=>c.id)).size===choices.length;
+    return {question,choices,tally,total,average,allowed,reader,member,token};
+  }
+  function topicPoll(topic) {
+    const initial=readPoll(document,topic);
+    if (!initial) return;
+    const box=make('section','read-poll'),path='/forum/?topicid='+topic;
+    const status=make('span','');status.setAttribute('role','status');
+    let waiting=false,submitted=false,choice;
+    async function read(results=false) {
+      const temp=document.createElement('template');
+      temp.innerHTML=await requestMAL(path+(results?'&pollresults=1':''),null,'text');
+      const next=readPoll(temp.content,topic);
+      if (!next || next.reader!==initial.reader || next.question!==initial.question ||
+          next.choices.length!==initial.choices.length || next.choices.some((c,i)=>c.label!==initial.choices[i].label)) throw Error();
+      return next;
+    }
+    function lock() {
+      waiting=true;box.setAttribute('aria-busy','true');
+      for (const el of box.querySelectorAll('button')) el.disabled=true;
+    }
+    async function vote(e) {
+      if (waiting || submitted || !choice || !initial.allowed || !e.isTrusted) return;
+      lock();status.textContent=t('Checking poll…','Anket kontrol ediliyor…');
+      try {
+        const current=await read();
+        if (!current.allowed || current.member!==initial.member || !box.isConnected || app.hidden ||
+            current.choices.some((c,i)=>c.id!==initial.choices[i].id)) throw Error();
+        submitted=true;
+        const response=await fetch(location.origin+'/forum/'+topic+'/vote/option',{
+          method:'POST',mode:'same-origin',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(15000),
+          headers:{'X-Requested-With':'XMLHttpRequest',Accept:'application/json'},
+          body:new URLSearchParams({option_id:choice.id,csrf_token:current.token})
+        });
+        if (!response.ok || (await response.json()).error) throw Error();
+        const after=await read();
+        if (!after.tally || after.member!==initial.member) throw Error();
+        draw(after);status.textContent=t('Results after voting','Oy sonrası sonuçlar');
+      } catch {
+        box.removeAttribute('aria-busy');
+        status.textContent=submitted?t('Vote unconfirmed. Check the poll before trying again.','Oy doğrulanamadı. Tekrar denemeden önce anketi kontrol et.'):
+          t('Could not verify this poll. Reload to check.','Anket doğrulanamadı. Sayfayı yenile.');
+        status.append(' ',anchor(path,t('Reload','Yenile'),'profile-all'));
+      }
+    }
+    function draw(data) {
+      waiting=false;box.removeAttribute('aria-busy');status.textContent='';
+      const head=make('div','poll-head'),list=make('div','poll-list'),foot=make('div','poll-foot');
+      head.append(make('h2','',data.question),make('span','',[data.total,data.average].filter(Boolean).join('  ·  ')||t('Poll','Anket')));
+      box.replaceChildren(head,list,foot);
+      const submit=action(t('Cast vote','Oy ver'),vote,'poll-submit post-primary');
+      submit.disabled=!choice;
+      for (const item of data.choices) {
+        if (data.tally) {
+          const line=make('div','poll-row'),track=make('div','poll-meter'),bar=make('i','');
+          bar.style.width=item.ratio;bar.style.animationDelay=Math.min(list.children.length*45,300)+'ms';
+          track.append(bar);
+          line.append(make('span','',item.label),track,make('b','',item.ratio),make('small','',item.count));
+          list.append(line);
+        } else if (data.allowed) {
+          const btn=action(item.label,()=>{
+            if (waiting || submitted) return;
+            choice=item;submit.disabled=false;
+            for (const el of list.children) el.setAttribute('aria-pressed',String(btn===el));
+          },'poll-option');
+          btn.setAttribute('aria-pressed',String(item===choice));list.append(btn);
+        } else list.append(make('span','poll-label',item.label));
+      }
+      if (!data.tally) {
+        if (data.allowed) foot.append(submit);
+        else if (!data.reader) foot.append(anchor('/login.php?from='+encodeURIComponent(path),t('Log in to vote','Oy vermek için giriş yap'),'profile-all'));
+        else foot.append(make('span','',t('Voting unavailable','Oylama kullanılamıyor')));
+        foot.append(action(t('View results','Sonuçları gör'),async()=>{
+          if (waiting) return;
+          lock();status.textContent=t('Loading…','Yükleniyor…');
+          try {
+            const next=await read(true);
+            if (!next.tally) throw Error();
+            draw(next);footFocus();
+          } catch {draw(data);status.textContent=t('Results unavailable.','Sonuçlara ulaşılamadı.');}
+        },'poll-results'));
+      } else if (!initial.tally && !submitted) foot.append(action(t('Back to options','Seçeneklere dön'),()=>{draw(initial);footFocus();},'poll-back'));
+      foot.append(status);
+    }
+    function footFocus() {box.querySelector('button,a')?.focus({preventScroll:true});}
+    draw(initial);return box;
+  }
+
   function forumSession(doc,topic) {
     const value=key=>{
       const matches=doc.querySelectorAll('#'+key);
@@ -4768,7 +4939,8 @@
         const item=topicRow(el);if (item) feed.append(item);
       }
     }
-    if (!feed.childElementCount && !(base && review && content.querySelector('a[href*="myreviews.php?"]'))) return;
+    const startTopic=kind==='board' && topicAction(content,title||t('Forum','Forum'));
+    if (!feed.childElementCount && !startTopic && !(base && review && content.querySelector('a[href*="myreviews.php?"]'))) return;
     const ctx=openPortal(account()),page=ctx.page;page.classList.add('reading');
     if (base) page.classList.add('series-reading');
     const animeAnchor=[...content.querySelectorAll('.breadcrumb a, .titleblock a.title')].find(a=>/^\/anime\/[1-9]\d*(?:\/[^/]+)?$/.test(safePath(a)));
@@ -4777,7 +4949,7 @@
       const images=picture(content.querySelector('.leftside img[itemprop="image"],.leftside img,.thumb-right img'),'anime');
       const back=anchor(series,'','read-back');
       back.setAttribute('aria-label',text(animeAnchor)||t('Anime details','Anime ayrıntıları'));
-      if (images.length) back.append(poster({images},true));
+      if (images.length) back.append(poster({images,title:text(animeAnchor)||title,id:+series.split('/')[2],url:series,base:series},true));
       back.append(make('span','','← '+(text(animeAnchor)||t('Anime details','Anime ayrıntıları'))));side.append(back);
       if (/^\/anime\/\d+\/[^/]+$/.test(series))
         side.append(anchor(series+'/reviews',t('Reviews','İncelemeler')),anchor(series+'/forum',t('Discussions','Tartışmalar')));
@@ -4809,6 +4981,8 @@
     main.append(h);
     let verdict='';
     const filters=make('div','read-filter'),bar=make('div','read-bar');
+    if (startTopic) tools.append(startTopic);
+    if (kind==='thread') {const poll=topicPoll(id);if (poll) main.append(poll);}
     if (base && review) tools.append(reviewAction(base.split('/')[2],title));
     if (kind==='reviews' && all.length) {
       for (const [key,name] of [['',labels[7]],['recommended',t('Recommended','Önerilen')],['mixed-feelings',t('Mixed','Karışık')],['not-recommended',t('Not recommended','Önerilmeyen')],['other',t('Other','Diğer')]]) {
@@ -4830,7 +5004,7 @@
     const words=all.map(indexText);
     const clear=make('div','read-empty',t('No matches on this page.','Bu sayfada eşleşme yok.'));
     if (all.length) clear.append(action(t('Reset','Sıfırla'),()=>{search.value=verdict='';filter();search.focus();}));
-    else clear.textContent=t('No reviews yet.','Henüz inceleme yok.');
+    else clear.textContent=startTopic?t('No topics yet.','Henüz konu yok.'):t('No reviews yet.','Henüz inceleme yok.');
     function filter() {
       const phrase=fold(search.value);let n=0;
       for (const b of filters.children) b.setAttribute('aria-pressed',String(b.dataset.verdict===verdict));
@@ -4893,7 +5067,7 @@
   function additionalPages(busy) {
     // Only read an additional MAL page in response to an explicit request.
     // Parse in an inert template so no player, banner or tracker loads with it.
-    return function extra(btn,route,consume) {
+    return function extra(btn,route,consume,summaryId) {
       if (busy.has(btn)) return;
       const task=new AbortController(),label=btn.textContent;
       busy.set(btn,task);btn.disabled=true;btn.textContent=t('Loading…','Yükleniyor…');
@@ -4902,8 +5076,9 @@
         const tmp=document.createElement('template');tmp.innerHTML=html;
         const doc=tmp.content;
         const og=doc.querySelector('meta[property="og:url"]')?.content;
-        if (nativeGate(doc) || og && animePath(og)!==route.split('?')[0]) throw Error();
-        if (!consume(doc.querySelector('#content') || doc)) throw Error();
+        if (nativeGate(doc) || og && animePath(og)!==route.split('?')[0] &&
+            !(summaryId && animePath(og).startsWith('/anime/'+summaryId+'/'))) throw Error();
+        if (!consume(doc.querySelector('#content') || doc,doc)) throw Error();
       }).catch(()=>{
         if (!task.signal.aborted) {
           const note=t('Unavailable here. Open the MAL page.','Buradan yüklenemedi. MAL sayfasını açabilirsin.');
@@ -4965,87 +5140,164 @@
     return {play,stopFilm};
   }
 
-  // One attached preview at a time. The card remains an ordinary link.
-  function quickCatalog(grid,reader) {
-    let active,delay,leave,started=false,ready=false,player;
-    const busy=new Map(),extra=additionalPages(busy);
-    const updated=new Map();
+  // One preview layer, independent of transforms, clipped rails and virtual rows.
+  function quickPreviews(reader) {
+    let active,delay,leave,hold,suppress,returning=false,ready=false,player;
+    const busy=new Map(),extra=additionalPages(busy),updated=new Map(),details=new Map();
+    const scope=previewOnly?document:app;
     function shelf() {
-      for (const card of grid.children)
+      for (const card of app.querySelectorAll('.quick-card'))
         card.classList.toggle('is-favorite',favorites.has(Number(card.dataset.anime)));
       if (active) {markHeart(active.heart,active.row);active.heart.disabled=!ready;}
     }
-    function close(returnFocus=false) {
-      clearTimeout(delay);clearTimeout(leave);
-      if (!active) return;
-      const {view,button}=active;
-      active=null;
-      for (const task of busy.values()) task.abort();
-      view.remove();button.setAttribute('aria-expanded','false');
-      if (returnFocus) button.focus({preventScroll:true});
+    function show() {
+      if (!ready) loadFavorites().finally(()=>{ready=true;shelf();});
     }
-    function open(card,button,row,pin) {
+    function close(returnFocus=false) {
+      clearTimeout(delay);clearTimeout(leave);clearTimeout(hold);
+      if (!active) return;
+      const {view,button,card,observer,tooltip}=active;
+      if (tooltip) tooltip.removeAttribute('data-mpg-covered');
+      active=null;observer.disconnect();
+      for (const task of busy.values()) task.abort();
+      view.remove();
+      if (button!==card) button.setAttribute('aria-expanded','false');
+      if (returnFocus && button.isConnected) {
+        returning=true;button.focus({preventScroll:true});returning=false;
+      }
+    }
+    function place() {
+      if (!active) return;
+      const {view,card}=active;
+      if (!card.isConnected || !card.getClientRects().length) return close();
+      const rect=(card.querySelector('.cover-face') || card).getBoundingClientRect();
+      const width=view.offsetWidth,height=view.offsetHeight;
+      const right=rect.right+width<=innerWidth-12, fits=right || rect.left>width+12;
+      // Keep the next poster reachable when scanning across a row.
+      if (card.closest('.tile,.home-strip,.collection-strip,.credit-item,.catalog-grid,.shelf,.gallery')) {
+        const down=innerHeight-rect.bottom,up=rect.top;
+        if (Math.max(down,up)>=height+8) {
+          view.dataset.edge='below';
+          view.style.left=Math.max(10,Math.min(innerWidth-width-10,rect.left+(rect.width-width)/2))+'px';
+          view.style.top=(down>=height+8?rect.bottom-2:rect.top-height+2)+'px';
+          return;
+        }
+      }
+      view.dataset.edge=fits?(right?'right':'left'):'below';
+      view.style.left=(fits?Math.max(10,Math.min(innerWidth-width-10,right?rect.right-2:rect.left-width+2)):(innerWidth-width)/2)+'px';
+      view.style.top=(fits?Math.max(10,Math.min(innerHeight-height-10,rect.top+(rect.height-height)/2)):innerHeight-height-10)+'px';
+    }
+    function open(card,button,source,pin) {
       clearTimeout(delay);clearTimeout(leave);
       if (active?.card===card) {active.pinned ||= pin;return;}
-      if (!card.isConnected || app.hidden || root.querySelector('dialog[open]')) return;
-      close();
+      if (!card.isConnected || app.hidden || root.querySelector('dialog[open]') || hasDialog() || drag || dial?.moving) return;
+      close();show();
+      const row={...source,...details.get(source.id)};
+      if (row.base && row.base.split('/').length!==4) row.base='';
+      if (row.summary && fold(row.summary)===fold(row.title)) row.summary='';
       const view=make('section','quick-view'),head=make('div','quick-top'),links=make('div','quick-links');
       const exit=action('×',()=>close(true),'quick-close');
       exit.setAttribute('aria-label',t('Close','Kapat'));
       const heart=action('',()=>toggleFavorite(normalize({
-        anime_id:row.id,anime_title:row.title,anime_image_path:row.images[0],anime_score_val:row.mal,
-        anime_media_type_string:row.group,anime_num_episodes:row.episodes,anime_total_members:row.members,
-        genres:(row.genres||[]).map(name=>({name}))
+        anime_id:row.id,anime_title:row.original||row.title,anime_title_eng:row.eng,anime_image_path:row.images[0],anime_score_val:row.mal,
+        anime_season:{year:row.year},anime_media_type_string:row.format||row.group,anime_num_episodes:row.episodes,anime_total_members:row.members,
+        genres:(row.rawGenres||row.genres||[]).map(name=>({name}))
       })),'quick-heart');
       heart.innerHTML=icon('heart');
-      head.append(make('strong','',[row.mal?'★ '+row.mal.toFixed(2):'',row.group,
+      const score=Number(row.mal);
+      head.append(make('strong','',[score?'★ '+score.toFixed(2):'',row.type||row.group,row.year||'',
         row.episodes?row.episodes+t(row.episodes===1?' episode':' episodes',' bölüm'):'',
         row.minutes?row.minutes+t(' min',' dk'):''].filter(Boolean).join('  ·  ')),exit);
-      view.append(head,anchor(row.url,row.title,'quick-title'));
-      if (row.studio) view.append(make('b','quick-studio',row.studio));
-      if (row.sub && !row.rank) view.append(make('small','',row.sub));
-      if (row.summary) {
-        const copy=make('p','',row.summary);
-        copy.tabIndex=0;view.append(copy);
+      if (innerWidth<=600) {
+        const cover=card.querySelector('img.art.ready') || (previewOnly && card.querySelector('img'));
+        if (cover?.naturalWidth && covers(cover.currentSrc).length) {
+          const thumb=make('img','quick-thumb');thumb.alt='';thumb.src=cover.currentSrc;
+          view.append(thumb);
+        }
       }
+      view.append(head,anchor('/anime/'+row.id,row.title,'quick-title'));
+      if (row.studio) view.append(make('b','quick-studio',row.studio));
+      const genres=row.genres?.slice(0,4).join(' · ');
+      if (genres || row.sub && !row.rank) view.append(make('small','',genres||row.sub));
+      if (match && !state.saved && row.status && !state.duet) {
+        const line=make('div','quick-progress',[owner,labels[row.status],row.watched+'/'+(row.episodes||'?'),row.score?'★ '+row.score:''].filter(Boolean).join('  ·  '));
+        if (row.episodes) line.style.setProperty('--watched',Math.min(100,100*row.watched/row.episodes)+'%');
+        view.append(line);
+      }
+      const info=make('div','quick-info');
+      view.append(info);
       if (row.members) view.append(make('small','',fmt.format(row.members)+t(' members',' üye')));
       const listLabel=()=>updated.get(row.id)||t('My list','Listem');
       if (reader) {
         const edit=action(listLabel(),()=>editEntry(row,reader,next=>{
           updated.set(row.id,labels[next.status]+' · '+next.watched+(next.score?' · '+next.score+'★':''));
           edit.textContent=listLabel();
+          if (match && reader.toLowerCase()===owner.toLowerCase() && items.has(row.id)) {
+            items.set(row.id,{...items.get(row.id),...next,updated:Math.floor(Date.now()/1000)});refresh();
+          }
         }),'quick-edit');
         links.append(edit);
       } else links.append(anchor('/login.php',t('Log in','Giriş yap'),'quick-edit'));
       links.append(heart);
       const shortcuts=make('div','quick-shortcuts');
-      if (row.hasTrailer) {
-        const trailer=action(t('Trailer','Fragman'),()=>{
-          if (active?.card!==card) return;
-          active.pinned=true;
-          const route=row.base+'/video';
-          extra(trailer,route,doc=>{
-            const clips=animeTrailers(doc);
-            if (!clips.length || active?.card!==card || root.querySelector('dialog[open]')) return false;
-            player=trailerPlayer(clips,route,busy,extra,true);
-            player.play(clips[0]);return true;
-          });
-        },'quick-trailer');
-        shortcuts.append(trailer);
+      function drawInfo() {
+        info.replaceChildren();shortcuts.replaceChildren();
+        if (row.summary) {
+          const copy=make('p','',row.summary);copy.tabIndex=0;info.append(copy);
+        } else {
+          const more=action(t('Synopsis & more','Özet ve detaylar'),()=>{
+            if (active?.view!==view) return;
+            active.pinned=true;
+            extra(more,'/anime/'+row.id,(content,doc)=>{
+              if (active?.view!==view) return false;
+              const info=animeInfo(doc,row.id);
+              if (!info?.summary || !new RegExp('^/anime/'+row.id+'/[^/]+$').test(info.base)) return false;
+              const data={summary:info.summary,base:info.base,hasTrailer:!!content.querySelector('a[href$="/video"]') || !!info.clips.length};
+              for (const key of ['mal','format','type','members','year','episodes','genres','rawGenres'])
+                if (Array.isArray(info.row[key])?info.row[key].length:info.row[key]) data[key]=info.row[key];
+              const studio=info.field('Studios');
+              if (studio && !studio.startsWith('None found')) data.studio=studio;
+              details.set(row.id,data);
+              close();open(card,button,source,true);
+              active?.view.querySelector('p')?.focus({preventScroll:true});
+              return true;
+            },row.id);
+          },'quick-more');
+          info.append(more);
+        }
+        if (row.hasTrailer && row.base) {
+          const trailer=action(t('Trailer','Fragman'),()=>{
+            if (active?.view!==view) return;
+            active.pinned=true;
+            const route=row.base+'/video';
+            extra(trailer,route,doc=>{
+              const clips=animeTrailers(doc);
+              if (!clips.length || active?.view!==view || root.querySelector('dialog[open]')) return false;
+              player=trailerPlayer(clips,route,busy,extra,true);
+              player.play(clips[0]);return true;
+            });
+          },'quick-trailer');
+          shortcuts.append(trailer);
+        }
+        if (row.base) shortcuts.append(anchor(row.base+'/reviews',t('Reviews','İncelemeler')));
+        shortcuts.append(anchor('/forum/?animeid='+row.id,t('Discuss','Tartış')));
       }
-      if (row.base) shortcuts.append(anchor(row.base+'/reviews',t('Reviews','İncelemeler')));
-      shortcuts.append(anchor('/forum/?animeid='+row.id,t('Discuss','Tartış')));
+      drawInfo();
       links.append(shortcuts);
-      view.append(links);
+      const note=make('div','quick-note');note.setAttribute('role','status');
+      view.append(links,note);
       view.setAttribute('aria-label',row.title);
-      active={view,button,card,heart,row,pinned:pin};
-      card.append(view);button.setAttribute('aria-expanded','true');shelf();
-      const rect=card.querySelector('.cover-face').getBoundingClientRect();
-      const width=view.offsetWidth,height=view.offsetHeight;
-      const right=rect.right+width<=innerWidth-10;
-      const fits=right || rect.left>width+10;
-      view.style.left=(fits?(right?rect.right-2:rect.left-width+2):(innerWidth-width)/2)+'px';
-      view.style.top=(fits?Math.max(10,Math.min(innerHeight-height-10,rect.top+(rect.height-height)/2)):innerHeight-height-10)+'px';
+      const observer=new ResizeObserver(place);
+      const tooltip=previewOnly && card.closest('tr')?.querySelector('.hoverinfo[id="sinfo'+row.id+'"]');
+      if (tooltip) tooltip.setAttribute('data-mpg-covered','');
+      active={view,button,card,heart,row,pinned:pin,observer,tooltip};
+      app.append(view);
+      if (button!==card) button.setAttribute('aria-expanded','true');
+      markHeart(heart,row);heart.disabled=!ready;
+      place();observer.observe(card);observer.observe(view);
+      view.onpointerenter=()=>clearTimeout(leave);
+      view.onpointerleave=depart;
+      view.onfocusin=()=>clearTimeout(leave);
       if (pin) exit.focus({preventScroll:true});
     }
     function wrap(row,link) {
@@ -5055,28 +5307,80 @@
       const button=action('•••',()=>active?.card===card&&active.pinned?close(true):open(card,button,row,true),'quick-open');
       button.setAttribute('aria-label',t('Quick view','Hızlı bakış')+' · '+row.title);
       button.setAttribute('aria-expanded','false');link.removeAttribute('title');
-      card.append(link,button);
-      card.onpointerenter=e=>{
-        if (e.pointerType!=='mouse'||active?.pinned) return;
-        clearTimeout(delay);clearTimeout(leave);
-        delay=setTimeout(()=>open(card,button,row,false),210);
-      };
-      card.onpointerleave=()=>{
-        clearTimeout(delay);
-        if (active?.card===card && !active.pinned) leave=setTimeout(()=>close(),150);
-      };
-      link.onfocus=()=>{if (link.matches(':focus-visible')) open(card,button,row,false);};
-      card.onfocusout=e=>{
-        if (active?.card===card && e.relatedTarget && !card.contains(e.relatedTarget) && !root.querySelector('dialog[open]')) close();
-      };
-      return card;
+      card.append(link,button);return card;
     }
-    app.addEventListener('pointerdown',e=>{if (active && !active.card.contains(e.target) && !e.target.closest('dialog')) close();});
-    scroller.addEventListener('scroll',()=>close(),{passive:true});
+    function locate(target) {
+      if (!target?.closest || target.closest('dialog,.quick-view,.backdrop')) return;
+      const card=previewOnly?nativeCover(target):target.closest('.quick-card,a,button.blade,.show-key,#stack,.seed');
+      if (!card) return;
+      const img=card.id==='stack'?card.lastElementChild:card.querySelector('img');
+      const row=previewOnly?entry(card,'anime'):artData.get(img);
+      if (previewOnly && row && card.dataset.lContentType==='anime' && card.dataset.lContentId===String(row.id)) {
+        const cells=card.closest('tr')?.cells;
+        if (cells?.length===5 && cells[0].contains(card)) {
+          row.summary=text(cells[1].querySelector('.pt4'));
+          row.group=text(cells[2]);row.episodes=num(text(cells[3]));row.mal=num(text(cells[4]));
+        }
+      }
+      if (!row?.title || !/^\/anime\/[1-9]\d{0,8}(?:\/[^/]+)?\/?$/.test(row.url) || +row.url.split('/')[2]!==Number(row.id)) return;
+      return [card,card.querySelector('.quick-open')||card,row];
+    }
+    function depart() {
+      clearTimeout(delay);clearTimeout(leave);
+      if (!active || active.pinned || root.querySelector('dialog[open]')) return;
+      leave=setTimeout(()=>{if (!active?.view.matches(':hover,:focus-within')) close();},170);
+    }
+    function enter(e) {
+      if (returning || active?.pinned || e.buttons || e.pointerType && e.pointerType!=='mouse') return;
+      const found=locate(e.target);
+      if (!found || found[0].contains(e.relatedTarget) || dial?.moving) return;
+      clearTimeout(delay);
+      if (active?.card===found[0]) {clearTimeout(leave);return;}
+      delay=setTimeout(()=>open(...found,false),found[0].classList.contains('quick-card')?210:360);
+    }
+    scope.addEventListener('pointerover',enter);
+    scope.addEventListener('pointerout',e=>{
+      const card=locate(e.target)?.[0];
+      if (card && !card.contains(e.relatedTarget)) depart();
+    });
+    scope.addEventListener('focusin',e=>{
+      if (returning || !e.target.matches(':focus-visible') || root.querySelector('dialog[open]')) return;
+      const found=locate(e.target);
+      if (found && !e.target.matches('.quick-open')) open(...found,false);
+      else if (active && !active.card.contains(e.target) && !active.view.contains(root.activeElement)) close();
+    });
+    scope.addEventListener('keydown',e=>{
+      if (!active || root.querySelector('dialog[open]')) return;
+      if (e.key==='Escape') {close(true);e.stopImmediatePropagation();e.preventDefault();}
+      else if (e.key==='ArrowDown' && e.altKey && active.card.contains(e.target)) {
+        e.preventDefault();active.view.querySelector('.quick-close').focus();
+      }
+    },true);
+    function startHold(e) {
+      suppress=null;clearTimeout(delay);clearTimeout(hold);
+      if (active && !active.card.contains(e.target) && !e.composedPath().includes(active.view) && !root.querySelector('dialog[open]')) close();
+      if (e.pointerType!=='touch' || !e.isPrimary) return;
+      const found=locate(e.target);
+      if (!found || found[0].matches('.quick-card,.blade,.slide')) return;
+      hold=setTimeout(()=>{
+        open(...found,true);
+        if (active?.card===found[0]) suppress=found[0];
+      },430);
+    }
+    scope.addEventListener('pointerdown',startHold,true);
+    for (const name of ['pointerup','pointercancel','pointermove'])
+      scope.addEventListener(name,e=>{if(e.pointerType==='touch')clearTimeout(hold);},{passive:true});
+    scope.addEventListener('contextmenu',e=>{if (suppress?.contains(e.target)) e.preventDefault();});
+    scope.addEventListener('click',e=>{
+      if (suppress?.contains(e.target)) {e.preventDefault();e.stopImmediatePropagation();}
+      suppress=null;
+    },true);
+    scope.addEventListener('scroll',e=>{
+      if (!active?.view.contains(e.target) && !root.querySelector('dialog[open]')) close();
+    },{capture:true,passive:true});
     window.addEventListener('resize',()=>close());
-    return {wrap,close,shelf,hide(){close();player?.stopFilm();},escape(){if(!active)return false;close(true);return true;},show(){
-      if (!started) {started=true;loadFavorites().finally(()=>{ready=true;shelf();});}
-    }};
+    window.addEventListener('pagehide',()=>{close();player?.stopFilm();});
+    return {wrap,close,shelf,show,enter:e=>e.type==='pointerdown'?startHold(e):enter(e),escape(){if (!active) return false;close(true);return true;}};
   }
   function mountCatalog() {
     if (nativeGate()) return;
@@ -5124,8 +5428,7 @@
     }
     const filter=make('div','catalog-filter'),query=make('input',''),group=make('select','');
     const count=make('span',''),grid=make('div','catalog-grid');
-    const quick=(season||ranking)?quickCatalog(grid,account()):null;
-    if (quick) portal=quick;
+    const quick=previews;quick.show();
     query.type='search';
     query.placeholder=person?t('Find an anime or role','Anime veya rol ara'):t('Filter this page','Sayfada filtrele');
     query.setAttribute('aria-label',query.placeholder);
@@ -5160,7 +5463,7 @@
         if (row.role) {
           const item=make('div','credit-item'),role=anchor(row.role.url,'','cast-voice');
           if (row.role.images.length) role.append(poster(row.role));
-          role.append(make('b','',row.role.title));item.append(link,role);nodes.push(item);
+          role.append(make('b','',row.role.title));item.append(quick.wrap(row,link),role);nodes.push(item);
         } else {
           if (row.sub) link.append(make('small','',row.sub));
           nodes.push(quick?quick.wrap(row,link):link);
@@ -5198,7 +5501,8 @@
     };
     const extra=additionalPages(busy);
     const hero=make('section','show-hero'),key=make('div','show-key'),copy=make('div','show-copy');
-    if (row.images.length) key.append(poster(row,true));
+    key.tabIndex=0;key.setAttribute('aria-label',row.title);
+    if (row.images.length) key.append(poster({...row,base,summary:data.summary,hasTrailer:!!data.clips.length},true));
     else key.classList.add('missing');
     const stats=make('div','show-stats');
     if (row.mal) {
@@ -5614,8 +5918,19 @@
     configurePortal(ctx,sections);
     showPortal(ctx);
   }
+  const previews=quickPreviews(account() || (match && ['1','true'].includes(document.body.dataset.owner)?owner:''));
   try {
-    if (reading) mountReading();
+    if (previewOnly) {
+      if (hasDialog() || nativeGate() || !firstCover.target.isConnected) return;
+      host.id='mpg-preview';app.className='preview-only';app.hidden=false;
+      app.classList.toggle('still',!motionEnabled('effects'));
+      const hideTip=document.createElement('style');
+      hideTip.textContent='.hoverinfo[data-mpg-covered]{visibility:hidden!important;pointer-events:none!important}';
+      document.head.append(hideTip);
+      app.replaceChildren(toast);document.documentElement.append(host);
+      previews.enter(firstCover);
+    }
+    else if (reading) mountReading();
     else if (catalog) mountCatalog();
     else if (anime) {
       let data=animeInfo();
@@ -7059,6 +7374,31 @@
       .post-format button {padding:5px 9px;font-size:14px}
       .read-tools .post-primary,.read-tools .write-review {order:-1}
     }
+    .read-poll {margin:20px 0 24px;padding:18px 23px;background:linear-gradient(110deg,#332116,#211a15 75%);border-left:2px solid #ffab60;border-radius:3px}
+    .poll-head,.poll-foot,.poll-list {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .poll-head {justify-content:space-between;color:#ffc28c;font-size:14px;font-weight:600}
+    .profile-page .poll-head h2 {color:#fff5ed;font-size:21px;letter-spacing:-.025em}
+    .poll-list {margin-top:16px;gap:8px}
+    .poll-option,.poll-label {border:1px solid #fdddba38;background:#180f0970;padding:10px 14px;font-weight:550;overflow-wrap:anywhere;border-radius:3px;max-width:100%;text-align:left}
+    .poll-option:before {content:'';width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px #ffe4c677;margin-right:9px;flex:none}
+    .poll-option[aria-pressed=true],.poll-option:hover {background:#ffab5a1a;border-color:#ffb165;color:#ffd19d}
+    .poll-option[aria-pressed=true]:before {background:#ffab55;box-shadow:0 0 10px #ffaa5577,inset 0 0 0 2px #2e1a0f;outline:1px solid #ffb165}
+    .poll-foot {font-size:14px;color:#f3d7bd;margin-top:15px;gap:9px 20px}
+    .poll-foot:has(>span:only-child:empty) {display:none}
+    .poll-results,.poll-back {color:#ffc081;min-height:38px;font-weight:600}
+    .poll-row {width:100%;display:grid;grid-template-columns: minmax(105px,26%) 1fr 60px 68px;gap:14px;align-items:center;font-variant-numeric:tabular-nums}
+    .poll-row b,.poll-row small {text-align:right;color:#ffd399}
+    .poll-row small {font-size:14px;color:#ddcbbb}
+    .poll-meter {background:#fff1;height:6px;border-radius:1px}
+    .poll-meter i {display:block;height:100%;background:linear-gradient(90deg,#ea7837,#ffc275);transform-origin:left;border-radius:inherit}
+    #app:not(.still) .poll-meter i {animation:poll-fill .55s var(--ease) backwards}
+    @keyframes poll-fill {from {transform:scaleX(0)}}
+    @media(max-width:640px){
+      .read-poll {padding:14px}
+      .poll-row {grid-template-columns:1fr auto auto;gap:4px 14px}
+      .poll-meter {grid-area:2/1/3/-1;height:4px}
+      .poll-list {gap:11px}
+    }
     .quick-card {position:relative;min-width:0}
     .quick-card .quick-open {position:absolute;top:8px;right:8px;background:#140f0ccc;width:36px;height:33px;letter-spacing:2px;padding-left:2px;border:1px solid #ffffff4a;border-radius:4px;color:#fff;font-size:14px}
     .quick-card .quick-open:hover,.quick-card .quick-open[aria-expanded=true] {background:#ffa55f;color:#271407}
@@ -7083,8 +7423,36 @@
     @media (max-width:410px) {.quick-shortcuts {flex-basis:100%;border-top:1px solid #ffffff23;padding-top:3px}}
     .quick-links a:hover,.quick-title:hover {text-decoration:underline}
     .quick-view p:focus-visible {outline:1px solid #ffc17d}
-    .anime-view:not(.still) .quick-view {animation:quick-in .17s var(--ease)}
-    @keyframes quick-in {from {opacity:.3;translate:0 5px}}
+    #app.preview-only {background:none;pointer-events:none}
+    .preview-only :is(.quick-view,dialog,.toast) {pointer-events:auto}
+    .quick-view {overflow-wrap:anywhere;--offset:-10px;--accent:#ffb15f}
+    .quick-view[data-edge=left] {--offset:10px}
+    .quick-view[data-edge=below] {--offset:0px}
+    .quick-view:before,.quick-progress:after {content:"";position:absolute;pointer-events:none;top:0;left:0;right:0;height:2px;transform-origin:left;background:linear-gradient(90deg,#fa812d,#ffd48b 58%,transparent)}
+    .quick-view[data-edge=left]:before {transform-origin:right}
+    .quick-top strong:empty:before {content:'MAL';font-size:12px;letter-spacing:.16em}
+    .quick-note:not(:empty) {color:#ffca94;margin-top:12px}
+    .quick-progress {position:relative;padding:12px 0 8px;font-size:14px;color:#f7e6d6;font-variant-numeric:tabular-nums}
+    .quick-progress:after {top:auto;bottom:0;width:var(--watched,0%);background:linear-gradient(90deg,#e86b2e,#ffc372);box-shadow:0 1px 9px #ffa14f75}
+    .quick-thumb {float:left;width:51px;height:73px;object-fit:cover;margin:4px 13px 8px 0;border-radius:3px;box-shadow:0 2px 8px #0005}
+    .quick-info,.quick-links {clear:both}
+    @media(max-width:600px),(pointer:coarse) {
+      .quick-card .quick-open,.quick-view .quick-close,.quick-heart {width:44px;min-width:44px;height:44px}
+      .quick-card.is-favorite .quick-open:before {top:47px}
+      .poll-list:has(.poll-option) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      .poll-option {min-height:44px;padding:7px 8px;justify-content:flex-start;font-size:14px}
+      .poll-option:last-child:nth-child(odd) {grid-column:1/-1}
+    }
+    .quick-more {min-height:38px;color:#ffd198;font-weight:600;gap:9px;font-size:14px;margin-top:5px}
+    .quick-more:before {content:'＋';font-size:18px;color:var(--accent)}
+    .quick-more:hover,.poll-results:hover,.poll-back:hover {color:#fff;text-decoration:underline}
+    #app:not(.still) .quick-view {animation:quick-in .24s var(--ease)}
+    #app:not(.still) :is(.quick-view:before,.quick-progress:after) {animation:poll-fill .54s var(--ease) backwards}
+    #app:not(.still) .quick-links {animation:quick-lift .28s .04s var(--ease) backwards}
+    #app:not(.still) .quick-heart[aria-pressed=true] svg {animation:quick-pulse .38s var(--ease)}
+    @keyframes quick-pulse {38% {scale:1.22;filter:drop-shadow(0 0 6px #ff983577)}}
+    @keyframes quick-lift {from {translate:0 6px;opacity:.3}}
+    @keyframes quick-in {from {opacity:.15;translate:var(--offset) 4px}}
     @media (hover:hover) and (pointer:fine) {
       .quick-card:not(:hover,:focus-within,.is-favorite) .quick-open {opacity:.65}
     }
