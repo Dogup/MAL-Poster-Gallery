@@ -3,7 +3,7 @@
   "name": "MAL Poster Gallery",
   "homepage_url": "https://github.com/Dogup/MAL-Poster-Gallery",
   "description": "Browse anime posters, save favorites and find similar shows across MyAnimeList lists. Open your profile from the toolbar.",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "browser_specific_settings": {
     "gecko": {
       "id": "anime-sahne@mal-gallery.local",

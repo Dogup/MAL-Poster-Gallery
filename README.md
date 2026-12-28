@@ -6,13 +6,21 @@
 
 ![Watch progress fills, then the cover cracks beneath the pointer, separates into shards and comes back together.](docs/hover.gif)
 
-Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.6.0/Hover-preview.mp4)
+Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.7.0/Hover-preview.mp4)
 
 **Prefer just the reflection?** Turn off **Glass shatter on hover** in the sliders menu. You can also turn off **Floating runes** separately. If your system requests reduced motion, choose **Enable gallery effects** to opt in for this gallery.
 
 ![Gallery of ten anime covers. Hovering over Aldnoah.Zero shows a MAL score of 7.38, the viewer’s 9/10 and progress of 8 out of 12 episodes.](docs/gallery.jpg)
 
 Want to see which shows a friend liked more than the MAL average? Open **Sort and filter** and choose **List owner’s score**. Hover over a poster to compare the scores, or press **Tab** to browse with the keyboard. Click a cover to open its anime page in a new tab.
+
+## Spin the reel and summon a favorite
+
+In **Focus view**, drag the covers slowly to browse one by one. Flick to coast through several titles. The reel slows down and settles on the nearest cover. Grab it again to stop it. Short lists have end stops. Lists of seven or more wrap around. Switch on **Dial clicks in focus view** for a quiet mechanical tick at each step. Sound is off by default.
+
+![A saved poster burns away and returns through a ring of runes. A flick spins the reel before it settles on the next selection.](docs/summon.gif)
+
+Tap the heart on a poster or below the reel. When the favorite is saved, the cover burns away and returns in a gold frame with seven faint floating runes. **Summon new favorites** toggles the reveal. **Floating runes** controls the drifting marks. Reduced motion disables the reveal and momentum by default.
 
 ## Arrange your posters
 
@@ -27,6 +35,12 @@ Each list remembers its own arrangement. Your favorites have a separate one. Whe
 The ring around the star fills to the MAL community score. Higher scores give the reflection a warmer glint. Unrated shows have no ring. The gallery reads the score from the open MAL list, so it needs no extra request for each title. On the shelf, a matching entry on the open list supplies the latest available score. Other favorites show their saved score.
 
 A copper frame catches the light on favorites. On completed shows, a gold check appears inside a laurel as the progress bar fills. To find a finale to watch, choose **Sort and filter → Episodes → One episode left**. This looks for Watching and On hold entries with a known total and one episode remaining.
+
+## Find the surprises in a list
+
+In **Sort and filter → Discover**, try **Hidden gems** for titles rated at least 7.50 on MAL and ranked outside its 1,500 most popular anime. **Rated higher here** and **Rated lower here** show titles the list owner rated at least 1.5 points above or below MAL’s average. The poster shows the exact difference.
+
+These filters use the open list. Entries missing the required ratings or popularity rank are skipped. Combine a filter with a genre, or press **R** to pick from the results.
 
 ## Find shows like a favorite
 
@@ -62,20 +76,20 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.6.0**.
+Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.7.0**.
 
 ### Automatic updates from GitHub
 
 1. If you use the ZIP, go to **Sort and filter → Favorites backup → Save file** before disabling the extension. Keep the file private.
 2. Install a userscript manager such as [Violentmonkey for Firefox](https://addons.mozilla.org/firefox/addon/violentmonkey/) or [Tampermonkey](https://www.tampermonkey.net/).
 3. **[Install MAL Poster Gallery](https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js)** and confirm in the manager. If the browser shows text, use the manager’s option to install from that URL.
-4. Leave automatic updates on. Your manager checks the version on GitHub and downloads new versions on its own schedule. To check now, use its update command. If you’re switching from the ZIP, refresh the list and choose **Restore file** to bring your favorites over.
+4. Leave automatic updates on. Your manager checks the version on GitHub and downloads new versions on its own schedule. To check now, use the script manager’s update command and refresh the list. Restarting the browser does not guarantee an immediate check. If you’re switching from the ZIP, refresh the list and choose **Restore file** to bring your favorites over.
 
 This version stores favorites in MAL site storage and has no toolbar shortcut. Clearing site data can erase them. Back up your shelf before you clear it.
 
 ### Extension ZIP with profile shortcut
 
-The ZIP needs manual updates. Back up your favorites first. On Chrome, extract the new ZIP over the same folder and click **Reload** on the extension. On Firefox, load the new ZIP as a temporary add-on. Refresh the list afterward.
+The ZIP needs manual updates. Reloading the unpacked extension only reads the files in the selected folder. Back up your favorites first. On Chrome, extract the new ZIP over the same folder and click **Reload** on the extension. On Firefox, load the new ZIP as a temporary add-on. Refresh the list afterward.
 
 **Your MAL profile** — Click the mask icon in your browser’s extensions menu or pin it to your toolbar. It opens your own MAL profile in a new tab, even when you’re browsing another person’s list. If you’re signed out, MAL asks you to sign in. This shortcut is available in the browser extension only.
 

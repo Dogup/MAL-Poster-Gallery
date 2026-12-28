@@ -520,6 +520,73 @@ async function run(){
     assert.equal(await loc('.slide.gilded').count(),1);
     await click('#undo');await loc('.slide.gilded').nth(1).waitFor();
     console.log('OK · finish rules, live score on shelf, last episode, independent shelf order and frame sync');
+    html=markup(Array.from({length:24},(_,i)=>({...row(i+1),anime_image_path:'https://cdn.myanimelist.net/images/anime/1/31.jpg'})));
+    await p.goto(base);await count(24);
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    await click('#mode');
+    const reel=loc('#reel'),center=loc('.slide[data-distance="0"]');
+    const fling=async(distance,hold=0)=>{
+      const rect=await reel.boundingBox(),x=rect.x+rect.width/2,y=rect.y+rect.height*.35;
+      await p.mouse.move(x,y);await p.mouse.down();
+      await p.mouse.move(x-distance*rect.width,y,{steps:6});
+      if (hold) await p.waitForTimeout(hold);
+      await p.mouse.up();
+    };
+    const stopped=()=>loc('#reel.turning').waitFor({state:'detached'});
+    const idAtCenter=async()=>Number(await center.getAttribute('data-id'));
+    await fling(.85,190);await stopped();
+    assert.equal(await idAtCenter(),2);
+    await fling(1.05);await stopped();
+    assert(await idAtCenter()>4);
+    assert.equal(await loc('.cinename').textContent(),'Story '+await idAtCenter());
+    assert.equal(await loc('.slide').count(),7);
+    await fling(-1.1);await p.waitForTimeout(90);
+    await p.keyboard.press('Escape');await stopped();
+    const interrupted=await idAtCenter();
+    await p.waitForTimeout(280);assert.equal(await idAtCenter(),interrupted);
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await fling(.95);await stopped();
+    assert.equal(await idAtCenter(),interrupted%24+1);
+    await click('#mode');
+    console.log('OK · dial drag, coast, settle, escape, caption and reduced motion');
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    await p.goto(base);await count(24);
+    await loc('.tile .art.ready').first().waitFor();
+    const heartAt=n=>loc('.tile .like').nth(n);
+    await loc('.poster').first().hover();await heartAt(0).click();
+    await loc('.summoning canvas').waitFor();
+    assert.equal(await loc('.summoning').count(),1);
+    await loc('.summoning').waitFor({state:'detached'});
+    await loc('.tile .gilded.lit .rune-field').first().waitFor();
+    assert.equal(await loc('.tile .rune-field path').count(),7);
+    await loc('.poster').nth(1).hover();await heartAt(1).click();
+    await loc('.summoning').waitFor();await heartAt(1).click();
+    await loc('.summoning').waitFor({state:'detached'});
+    await click('#undo');await loc('.gilded').nth(1).waitFor();
+    assert.equal(await loc('.summoning').count(),0);
+    await click('#mode');await click('#next');await click('#next');await click('#stage-heart');
+    await loc('.slide.summoning').waitFor();await p.keyboard.press('ArrowRight');
+    assert.equal(await loc('.summoning').count(),0);
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await click('#stage-heart');await loc('.slide[data-distance="0"].gilded').waitFor();
+    assert.equal(await loc('.summoning').count(),0);
+    console.log('OK · summon on add, remove, undo, switch cover and reduced motion');
+    html=markup([
+      {...row(11),anime_popularity:1801,anime_score_val:7.8,score:10},
+      {...row(12),anime_popularity:20,anime_score_val:8.7,score:6},
+      {...row(13),anime_popularity:2099,anime_score_val:7.49,score:0},
+      {...row(14),anime_score_val:0,score:10}
+    ]);
+    await p.goto(base);await count(4);
+    await click('#options');
+    const discover=async (mode,ids)=>{
+      await loc('#discover').selectOption(mode);
+      assert.deepEqual(await loc('.tile').evaluateAll(els=>els.map(el=>Number(el.dataset.id))),ids);
+    };
+    await discover('gems',[11]);await discover('higher',[11]);await discover('lower',[12]);
+    await click('#options');await click('[data-clear="discover"]');
+    assert.equal(await loc('.tile').count(),4);
+    console.log('OK · discovery by MAL reach and score gaps excludes missing data');
     assert.deepEqual(errors,[]);
     console.log('OK · classic layout, safe rendering, CDN, empty and private lists, scope');
   } finally {await browser.close();}
