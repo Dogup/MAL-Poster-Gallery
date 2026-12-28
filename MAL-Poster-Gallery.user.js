@@ -5684,7 +5684,7 @@
       const apply=action(t('Apply','Uygula'),async()=>{
         const name=font.value.trim()?family(font.value):'';
         if (name===undefined) {status.textContent=t('Unknown font. Choose a Google Fonts family.','Font bulunamadı. Bir Google Fonts ailesi seç.');font.focus();return;}
-        apply.disabled=true;status.textContent=t('Applying…','Uygulanıyor…');
+        body.inert=true;apply.disabled=reset.disabled=true;status.textContent=t('Applying…','Uygulanıyor…');
         try {
           const link=await loadFont(name);
           if (!dlg.open) {link?.remove();return;}
@@ -5693,7 +5693,7 @@
           dlg.close();
           if (!ok) message(t('Theme saved for this page only.','Tema yalnız bu sayfaya uygulandı.'));
         } catch {status.textContent=t('Could not load font. Try a different name.','Font yüklenemedi. Başka bir ad dene.');}
-        finally {apply.disabled=false;}
+        finally {body.inert=false;apply.disabled=reset.disabled=false;}
       },'theme-apply');
       font.onkeydown=e=>{if (e.key==='Enter'&&!e.isComposing) {e.preventDefault();apply.click();}};
       const foot=make('div','theme-foot');foot.append(reset,apply);
@@ -5798,8 +5798,11 @@
     choices.onchange=()=>searchNow(100);
     tools.onsubmit=e=>{e.preventDefault();searchNow();};
     let first=true;
-    portal={show(){if (first) {first=false;searchNow(0,num(params.get('show')),true);}},
-      hide(){latest.cancel();first=grid.hasAttribute('aria-busy');},
+    portal={show(){
+        if (first) {first=false;searchNow(0,num(params.get('show')),true);}
+        else if (grid.hasAttribute('aria-busy')) searchNow(0,next);
+      },
+      hide(){latest.cancel();},
       escape(){if (root.activeElement!==field) return false;field.blur();return true;}};
     previews.show();configurePortal(ctx,new Map());showPortal(ctx);
   }
