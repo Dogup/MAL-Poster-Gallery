@@ -4413,7 +4413,7 @@
     const path='/myreviews.php?seriesid='+id+'&go=write';
     const reader=account();
     const open=action(t('Write a review','İnceleme yaz'),launch,'write-review');
-    let draft='';
+    let draft='',attempted=false;
     function launch() {
       if (root.querySelector('.writing-window')) return;
       const {dlg}=writingDialog('review-window',title,t('Write a review','İnceleme yaz')+(reader?' / '+reader:''));
@@ -4433,9 +4433,9 @@
         }
       };
       const error=t('Could not verify the review editor.','İnceleme editörü doğrulanamadı.');
-      let loaded=false,submitted=false;
+      let loaded=false;
       const timer=setTimeout(()=>{if(!loaded)fallback(error);},18000);
-      dlg.onclose=()=>{clearTimeout(timer);if(submitted)draft='';dlg.remove();};
+      dlg.onclose=()=>{clearTimeout(timer);dlg.remove();};
       dlg.showModal();
       if (!reader) {
         clearTimeout(timer);note.textContent=t('Sign in to write a review.','İnceleme yazmak için giriş yap.');
@@ -4461,20 +4461,33 @@
           doc.addEventListener('keydown',e=>{
             if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();dlg.close();}
           });
-          if (submitted && !visibleForm) draft='';
-          if (input) {
-            if (!input.value && draft && !submitted && !input.disabled) {
-              input.value=draft;
-              input.dispatchEvent(new Event('input',{bubbles:true}));
-            }
-            input.addEventListener('input',()=>{draft=input.value;});
-            input.form?.addEventListener('submit',()=>{
-              submitted=true;draft=input.value;
-            });
+          clearTimeout(timer);
+          if (!visibleForm && !loaded) {
+            frame.hidden=false;fallback(error);return;
           }
-          loaded=true;clearTimeout(timer);
+          loaded=true;
           dlg.querySelector('.review-rescue')?.remove();
           note.textContent=visibleForm?t('MAL checks eligibility and handles publishing.','Yayın ve uygunluk kontrolleri MAL tarafından yapılır.'):'';
+          if (input) {
+            const restore=()=>{
+              if (input.value || input.disabled) return;
+              input.value=draft;
+              input.dispatchEvent(new Event('input',{bubbles:true}));
+            };
+            // A submit event also fires on validation failures. Retain the
+            // draft in memory and never reinsert an attempted post silently.
+            if (!input.value && draft && !input.disabled) {
+              if (!attempted) restore();
+              else {
+                const recover=action(t('Restore last draft','Son taslağı getir'),()=>{
+                  restore();recover.remove();input.focus();
+                },'profile-all');
+                note.append(' ',recover);
+              }
+            }
+            input.addEventListener('input',()=>{draft=input.value;attempted=false;});
+            input.form?.addEventListener('submit',()=>{attempted=true;draft=input.value;},true);
+          }
           frame.hidden=false;
         } catch {fallback(error);}
       };
@@ -4807,13 +4820,14 @@
       }
       main.append(bar,filters);
     }
-    const words=all.map(el=>{
+    function indexText(el) {
       if (review) return fold([...el.querySelectorAll('.read-name,.read-title')].map(text).join(' '));
       if (kind!=='thread') return fold(text(el));
       const visible=el.cloneNode(true);
       for (const hidden of visible.querySelectorAll('details')) hidden.remove();
       return fold(text(visible));
-    });
+    }
+    const words=all.map(indexText);
     const clear=make('div','read-empty',t('No matches on this page.','Bu sayfada eşleşme yok.'));
     if (all.length) clear.append(action(t('Reset','Sıfırla'),()=>{search.value=verdict='';filter();search.focus();}));
     else clear.textContent=t('No reviews yet.','Henüz inceleme yok.');
@@ -4835,7 +4849,7 @@
     }
     if (kind==='thread') {
       forumWriter(id,title,feed,tools,post=>{
-        feed.append(post);all.push(post);words.push(fold(text(post.querySelector('.read-copy'))));
+        feed.append(post);all.push(post);words.push(indexText(post));
         search.value='';filter();
         post.focus({preventScroll:true});post.scrollIntoView({block:'center'});
       });
