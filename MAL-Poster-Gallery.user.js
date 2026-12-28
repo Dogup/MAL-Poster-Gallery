@@ -2452,6 +2452,7 @@
       const target=grid.children[state.index];
       target.scrollIntoView({block:'center'});
       target.querySelector('.poster').focus({preventScroll:true});
+      previews.close();
     }
   }
   function searchBox(open) {
@@ -4428,6 +4429,32 @@
   }
   // Use MAL's live form inside the gallery. Keep its own eligibility checks,
   // preview, validation, hidden inputs and submission handler intact.
+  function topicFormMatches(form,topic) {
+    const doc=form.ownerDocument;
+    const destination=(raw,method)=>{
+      try {
+        const dest=new URL(raw||doc.location.href,doc.baseURI);
+        if (dest.origin!==location.origin || dest.username || dest.password || !/^\/forum\/?$/.test(dest.pathname) ||
+            method.toLowerCase()!=='post') return false;
+        const fields=[...dest.searchParams];
+        for (const el of form.elements) {
+          if (!el.name || el.disabled || ['button','submit','reset'].includes(el.type) ||
+              ['checkbox','radio'].includes(el.type) && !el.checked) continue;
+          if (el.selectedOptions) {
+            for (const option of el.selectedOptions) fields.push([el.name,option.value]);
+          } else fields.push([el.name,el.value]);
+        }
+        const target=fields.filter(([key])=>key===topic.key);
+        return target.length>0 && target.every(([,v])=>v===topic.id) &&
+          fields.every(([key,v])=>key==='action'?v==='post':key===topic.key ||
+            !/^(?:topicid|topic_id|anime_id|manga_id|(?:sub)?board(?:_?id)?)$/i.test(key) || !v || v==='0');
+      } catch {return false;}
+    };
+    const path=form.getAttribute('action');
+    return destination(path,form.method) && [...form.elements].every(el=>
+      !el.hasAttribute('formaction') && !el.hasAttribute('formmethod') ||
+      destination(el.getAttribute('formaction')??path,el.getAttribute('formmethod')||form.method));
+  }
   function topicAction(content,title) {
     const animeId=reading.base?.split('/')[2] || (reading.key==='animeid'?reading.id:'');
     const keys=animeId?['anime_id']:reading.key==='board'?['board','board_id','boardid']:['subboard','subboard_id','subboardid'];
@@ -4503,10 +4530,11 @@
             const fields=content.querySelectorAll('form textarea:not([disabled])');
             if (fields.length===1) {
               input=fields[0];visibleForm=input.form;
-              const dest=new URL(visibleForm.getAttribute('action')||url,url);
-              if (dest.origin!==location.origin || dest.username || dest.password || !/^\/forum\/?$/.test(dest.pathname) ||
-                  dest.searchParams.getAll(topic.key).some(v=>v!==id) ||
-                  [...visibleForm.elements].some(el=>el.name===topic.key && el.value!==id)) return fallback(error);
+              if (!topicFormMatches(visibleForm,topic)) return fallback(error);
+              visibleForm.addEventListener('submit',e=>{
+                if (topicFormMatches(visibleForm,topic) && account(doc)===reader) return;
+                e.preventDefault();e.stopImmediatePropagation();frame.hidden=true;fallback(error);
+              },true);
               heading=visibleForm.querySelector('input[name*="title" i]:not([type=hidden]),input[name*="subject" i]:not([type=hidden])');
               heading?.addEventListener('input',()=>{subject=heading.value;});
             } else if (fields.length || !loaded || !attempted) return fallback(error);
@@ -5158,7 +5186,7 @@
       if (!active) return;
       const {view,button,card,observer,tooltip}=active;
       if (tooltip) tooltip.removeAttribute('data-mpg-covered');
-      active=null;observer.disconnect();
+      active=null;observer.disconnect();host.removeAttribute('data-preview-open');
       for (const task of busy.values()) task.abort();
       view.remove();
       if (button!==card) button.setAttribute('aria-expanded','false');
@@ -5176,10 +5204,11 @@
       // Keep the next poster reachable when scanning across a row.
       if (card.closest('.tile,.home-strip,.collection-strip,.credit-item,.catalog-grid,.shelf,.gallery')) {
         const down=innerHeight-rect.bottom,up=rect.top;
-        if (Math.max(down,up)>=height+8) {
+        const room=height+10-Math.min(rect.height*.18,68);
+        if (Math.max(down,up)>=room) {
           view.dataset.edge='below';
           view.style.left=Math.max(10,Math.min(innerWidth-width-10,rect.left+(rect.width-width)/2))+'px';
-          view.style.top=(down>=height+8?rect.bottom-2:rect.top-height+2)+'px';
+          view.style.top=(down>=room?Math.min(innerHeight-height-10,rect.bottom-2):Math.max(10,rect.top-height+2))+'px';
           return;
         }
       }
@@ -5290,6 +5319,7 @@
       const observer=new ResizeObserver(place);
       const tooltip=previewOnly && card.closest('tr')?.querySelector('.hoverinfo[id="sinfo'+row.id+'"]');
       if (tooltip) tooltip.setAttribute('data-mpg-covered','');
+      if (previewOnly) host.setAttribute('data-preview-open','');
       active={view,button,card,heart,row,pinned:pin,observer,tooltip};
       app.append(view);
       if (button!==card) button.setAttribute('aria-expanded','true');
@@ -5334,8 +5364,8 @@
       if (returning || active?.pinned || e.buttons || e.pointerType && e.pointerType!=='mouse') return;
       const found=locate(e.target);
       if (!found || found[0].contains(e.relatedTarget) || dial?.moving) return;
-      clearTimeout(delay);
-      if (active?.card===found[0]) {clearTimeout(leave);return;}
+      clearTimeout(delay);clearTimeout(leave);
+      if (active?.card===found[0]) return;
       delay=setTimeout(()=>open(...found,false),found[0].classList.contains('quick-card')?210:360);
     }
     scope.addEventListener('pointerover',enter);
@@ -5376,7 +5406,8 @@
       suppress=null;
     },true);
     scope.addEventListener('scroll',e=>{
-      if (!active?.view.contains(e.target) && !root.querySelector('dialog[open]')) close();
+      if (active && !e.target.contains(active.card)) return;
+      if (!root.querySelector('dialog[open]')) close();
     },{capture:true,passive:true});
     window.addEventListener('resize',()=>close());
     window.addEventListener('pagehide',()=>{close();player?.stopFilm();});
@@ -5925,7 +5956,7 @@
       host.id='mpg-preview';app.className='preview-only';app.hidden=false;
       app.classList.toggle('still',!motionEnabled('effects'));
       const hideTip=document.createElement('style');
-      hideTip.textContent='.hoverinfo[data-mpg-covered]{visibility:hidden!important;pointer-events:none!important}';
+      hideTip.textContent='html:has(> #mpg-preview[data-preview-open]) mal-tooltip,.hoverinfo[data-mpg-covered]{visibility:hidden!important;pointer-events:none!important}';
       document.head.append(hideTip);
       app.replaceChildren(toast);document.documentElement.append(host);
       previews.enter(firstCover);

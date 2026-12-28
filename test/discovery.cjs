@@ -27,7 +27,7 @@ async function run(){
     return send(page('Topic saved'));
    }
    reads.push(u.pathname);
-   if(args.has('action'))return send(page('<form method="post"><input name="topicTitle" type="text"><textarea name="message"></textarea><button>Publish</button></form>'));
+   if(args.has('action'))return send(page('<form method="post" '+(mode==='reply'?'action="/forum/?action=reply&topicid=77"':'')+'><input name="topicTitle" type="text"><textarea name="message"></textarea><button '+(mode==='other'?'formaction="/forum/?action=post&anime_id=88"':'')+'>Publish</button></form>'));
    if(args.has('animeid'))return send(board());
    if(args.has('topicid'))return send(thread(voted||args.has('pollresults')));
    if(u.pathname.startsWith('/animelist/'))return send(list());
@@ -56,9 +56,20 @@ async function run(){
   assert.equal(await f.locator('input').inputValue(),'Orbit news');assert.equal(posts.length,2);
   await f.locator('button').click();await f.getByText('Topic saved').waitFor();assert.equal(posts.length,3);
   assert.equal(p.url(),mal+boardURL);mode='wrong';await go(boardURL);await q('.read-topic').waitFor();assert.equal(await q('.new-topic').count(),0);
+  for (mode of ['reply','other']) {
+   await go(boardURL);await click('.new-topic');
+   await q('.writing-window .post-notice a').waitFor();assert.equal(await q('iframe:visible').count(),0);
+  }
+  mode='';await go(boardURL);await click('.new-topic');
+  await f.locator('button').evaluate(el=>el.setAttribute('formaction','/forum/?action=post&anime_id=88'));
+  await f.locator('button').click();await q('.writing-window .post-notice a').waitFor();
+  assert.equal(posts.length,3);
   console.log('OK · board target, native form, draft and deliberate topic submit');
   await go('/animelist/Pilot');const card=q('.tile .poster').first();await card.waitFor();let n=reads.length;await card.hover();
   await q('.quick-view').waitFor();assert.equal(reads.length,n);assert.match(await q('.quick-view').innerText(),/Drama/);
+  await q('.tile .poster').nth(1).hover();await q('.quick-title').filter({hasText:'Orbit 88'}).waitFor();
+  await card.hover();await q('.quick-title').filter({hasText:'Orbit 87'}).waitFor();
+  assert.equal(await q('.quick-view').count(),1);
   await click('.quick-more');await q('.quick-view p').waitFor();assert.match(await q('.quick-view').innerText(),/lunar mission/);
   await p.keyboard.press('Escape');await q('.quick-view').waitFor({state:'detached'});await q('#app').waitFor();
   console.log('OK · poster metadata, no requests on hover, explicit synopsis, Escape');
