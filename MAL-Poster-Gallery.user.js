@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      2.4.0
+// @version      2.5.0
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -51,10 +51,30 @@
       return {kind:key==='topicid'?'thread':'board',key,id:p.get(key)};
     return null;
   }
+  // MAL's search is a separate page. Never reinterpret its unsupported filters.
+  function searchRoute() {
+    if (location.pathname!=='/anime.php' || location.hash) return false;
+    const q=new URLSearchParams(location.search),seen=new Set();
+    for (const [key,value] of q) {
+      if (seen.has(key)) return false;
+      seen.add(key);
+      if (key==='q' || key==='cat' && value==='anime' || key==='type' && /^[0-9]$/.test(value) ||
+          key==='score' && /^(?:10|\d)$/.test(value) || key==='genre[]' && /^\d{1,4}$/.test(value) ||
+          key==='sy' && /^(?:19|20)\d\d$/.test(value) ||
+          key==='show' && /^\d{1,6}$/.test(value)) continue;
+      return false;
+    }
+    return true;
+  }
+  function animeSearchLink(query) {
+    return '/anime.php'+(query.trim()?'?q='+encodeURIComponent(query.trim()):'');
+  }
+
+  const finderRoute=searchRoute();
   const reading=readingRoute(new URL(location.href));
-  const catalog=!!(ranking || season || person || reading);
+  const catalog=!!(ranking || season || person || reading || finderRoute);
   const explore=!!(anime || catalog);
-  const previewOnly=!match && !profile && !home && !explore;
+  let previewOnly=!match && !profile && !home && !explore;
   if (window.top!==window || document.getElementById('anime-sahne')) return;
   function nativeCover(target) {
     const a=target?.closest?.('a[href]');
@@ -69,7 +89,10 @@
   let firstCover;
   if (previewOnly) {
     if (/^\/(?:login|register|account|password|ownlist|editprofile|panel|mymessages|myreviews|dbchanges)/i.test(location.pathname)) return;
-    firstCover=await new Promise(resolve=>{
+    firstCover=await waitForCover();
+  }
+  function waitForCover() {
+    return new Promise(resolve=>{
       const events=['pointerover','focusin','pointerdown'];
       const begin=e=>{
         if (!nativeCover(e.target) || nativeGate()) return;
@@ -122,6 +145,9 @@
     return;
   }
 
+  if (finderRoute && !document.querySelector('#content #advancedsearch')) {
+    uncover();previewOnly=true;firstCover=await waitForCover();
+  }
   const languageKey='anime-sahne.language';
   let tr=false;
   try { tr=localStorage.getItem(languageKey)==='tr'; } catch { /* English works without storage. */ }
@@ -214,6 +240,7 @@
       const target=new URL(url,location.origin);
       if (target.origin!==location.origin || target.username || target.password) throw Error('Unexpected MAL address');
       const r=await fetch(target.href,{mode:'same-origin',credentials:'same-origin',redirect:'error',signal:controller.signal,cache:'no-store'});
+      if (format==='search' && (r.ok || r.status===404)) return r.text();
       if (!r.ok) throw new Error('List request failed');
       return await r[format]();
     } finally {
@@ -319,10 +346,10 @@
           </div>
         </div>
         <div class="search" hidden>${icon('search')}<input type="search" aria-label="${t('Search this list','Listede ara')}" placeholder="${t('Search by title, genre or year…','Anime, tür veya yıl ara…')}" autocomplete="off" />
-          <span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
+          <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 2.4.0</small>
+          <small id="version">MAL Poster Gallery · 2.5.0</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -2458,7 +2485,7 @@
   function searchBox(open) {
     search.hidden=!open;
     $('#find').setAttribute('aria-expanded',String(open));
-    if (open) { input.focus(); input.select(); }
+    if (open) { $('#find-anime').href=animeSearchLink(input.value);input.focus(); input.select(); }
     else {
       if (state.query) { input.value=state.query=''; refresh(true); }
       $('#find').focus();
@@ -2725,7 +2752,7 @@
     loadFavorites();
     $('#find').onclick=()=>searchBox(search.hidden);
     $('#clear').onclick=()=>searchBox(false);
-    input.oninput=()=>{ state.query=input.value; refresh(true); };
+    input.oninput=()=>{ state.query=input.value; $('#find-anime').href=animeSearchLink(input.value);refresh(true); };
     $('#mode').onclick=switchView;
     $('#options').onclick=()=>options(panel.hidden);
     for (const key of [...filterKeys,'large']) {
@@ -3187,10 +3214,13 @@
     for (const [val,label] of [['all',t('All','Tümü')],['anime','Anime'],['manga','Manga'],['profile',t('MAL username','MAL kullanıcı adı')]]) {
       const opt=make('option','',label);opt.value=val;scope.append(opt);
     }
+    scope.value='anime';
+    const lookup=latestSearch();
+    const filters=anchor('/anime.php',t('Anime search & filters →','Anime arama ve filtreler →'),'finder-jump');
     const submit=make('button','warm',t('Search','Ara'));
     const results=make('div','instant-results');
     const source=new Map();
-    find.append(scope,field,submit,results);$('header').append(find);
+    find.append(scope,field,submit,results,filters);$('header').append(find);
     const searchButton=$('#portal-find'),settingsButton=$('#customize');
     const prefs=make('aside','portal-prefs');
     prefs.hidden=true;
@@ -3198,7 +3228,7 @@
     prefs.setAttribute('aria-label',title);
     const top=make('div','section-head');
     top.innerHTML='<h2>'+title+'</h2>'+button('prefs-close','close',t('Close','Kapat'));
-    prefs.append(top);$('header').append(prefs);
+    prefs.append(top,look.button());$('header').append(prefs);
     settingsButton.append(make('span','',title));
     function panel(which,focus=false) {
       browse.classList.toggle('open',which===browse);
@@ -3206,7 +3236,7 @@
       find.hidden=which!==find;prefs.hidden=which!==prefs;
       searchButton.setAttribute('aria-expanded',String(!find.hidden));
       settingsButton.setAttribute('aria-expanded',String(!prefs.hidden));
-      if (!find.hidden) field.focus();
+      if (!find.hidden) {field.focus();suggestions();} else lookup.cancel();
       if (!prefs.hidden) $('#prefs-close').focus();
       if (focus) focus.focus();
     }
@@ -3225,22 +3255,52 @@
         }
         location.assign('/profile/'+query);return;
       }
+      if (scope.value==='anime') {location.assign(animeSearchLink(query));return;}
       const path=scope.value==='all'?'/search/all':'/'+scope.value+'.php';
       location.assign(path+'?q='+encodeURIComponent(query));
     };
     function suggestions() {
-      field.setCustomValidity('');results.replaceChildren();
-      const q=fold(field.value);
-      if (!q || scope.value==='profile') return;
+      lookup.cancel();field.setCustomValidity('');results.replaceChildren();
+      const value=field.value.trim(),q=fold(value);
+      filters.href=animeSearchLink(value);filters.hidden=!['anime','all'].includes(scope.value);
+      if (!q || scope.value==='profile' || find.hidden) return;
+      const shown=new Map();
       for (const row of source.values()) {
         if (scope.value!=='all' && !row.url.startsWith('/'+scope.value+'/')) continue;
         if (!(row.search || fold(row.title)).includes(q)) continue;
-        const a=anchor(row.url,'','quick-match');
-        a.append(poster(row),make('span','',row.title));results.append(a);
-        if (results.childElementCount>=6) break;
+        shown.set(row.url,row);if (shown.size===6) break;
       }
+      function draw(rows) {
+        results.replaceChildren();
+        for (const row of rows) {
+          const a=anchor(row.url,'','quick-match'),caption=make('span','');
+          caption.append(make('b','',row.title));
+          const info=[row.mal?'★ '+Number(row.mal).toFixed(2):'',row.type||row.group,row.year||''].filter(Boolean).join(' · ');
+          if (info) caption.append(make('small','',info));
+          a.append(poster(row),caption);results.append(a);
+        }
+      }
+      draw(shown.values());
+      if (scope.value!=='anime' || value.length<2 || app.hidden) return;
+      lookup.run(240,'/search/prefix.json?type=anime&keyword='+encodeURIComponent(value),'json',data=>{
+        if (find.hidden || app.hidden) return;
+        const rows=new Map(shown);
+        for (const row of prefixRows(data)) rows.set(row.url,row);
+        draw([...rows.values()].slice(0,8));
+        if (!rows.size) results.append(make('small','',t('No suggestions. Try a full search.','Öneri yok. Tam aramayı dene.')));
+      },()=>{if (!shown.size) results.append(make('small','',t('Suggestions unavailable. Press Enter to search.','Önerilere ulaşılamadı. Aramak için Enter’a bas.')));});
     }
-    scope.onchange=field.oninput=suggestions;
+    scope.onchange=suggestions;
+    field.oninput=e=>{if (!e.isComposing) suggestions();};
+    field.oncompositionend=suggestions;
+    field.onkeydown=e=>{
+      if (e.key==='ArrowDown' && results.querySelector('a')) {e.preventDefault();results.querySelector('a').focus();}
+    };
+    results.onkeydown=e=>{
+      if (!['ArrowDown','ArrowUp'].includes(e.key)) return;
+      e.preventDefault();
+      (e.key==='ArrowDown'?e.target.nextElementSibling:e.target.previousElementSibling||field)?.focus();
+    };
     const refreshMotion=()=>{
       app.classList.toggle('still',!motionEnabled('effects'));scheduleSky();
     };
@@ -3254,7 +3314,7 @@
       if (app.hidden || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || root.querySelector('dialog[open]')) return;
       if (e.key==='Escape') {
         e.preventDefault();
-        if (portal?.escape?.()) return;
+        if (previews.escape() || portal?.escape?.()) return;
         if (browse.classList.contains('open')) panel(null,menu);
         else if (!find.hidden || !prefs.hidden) panel(null,find.hidden?settingsButton:searchButton);
         else if (app.querySelector('.duet-results:not([hidden])')) app.querySelector('.duet-results button').click();
@@ -3271,7 +3331,7 @@
   function showPortal(ctx) {
     requested=!nativeFirst;
     attachGallery();ctx.refreshMotion();
-    if (explore) rememberSpot(ctx.page);
+    if (explore && !finderRoute) rememberSpot(ctx.page);
   }
   function homeContent() {
     const content=document.querySelector('#content');
@@ -3814,7 +3874,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 2.4.0'));
+    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 2.5.0'));
     return {apply,hidden};
   }
 
@@ -4547,6 +4607,12 @@
           }
           const style=doc.createElement('style');
           style.textContent=reviewTheme();
+          const font=look.frame();
+          if (font) {
+            const link=doc.createElement('link');link.rel='stylesheet';link.referrerPolicy='no-referrer';link.href=font.href;
+            doc.head.append(link);
+            style.textContent+='#content,#content :is(input,select,textarea,button,div,p,label,h1,h2,h3){font-family:"'+font.name+'",sans-serif!important}';
+          }
           doc.head.append(style);
           doc.addEventListener('keydown',e=>{
             if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();dlg.close();}
@@ -5413,6 +5479,331 @@
     window.addEventListener('pagehide',()=>{close();player?.stopFilm();});
     return {wrap,close,shelf,show,enter:e=>e.type==='pointerdown'?startHold(e):enter(e),escape(){if (!active) return false;close(true);return true;}};
   }
+  // Each box owns its timer and request. Ignore even a cached response
+  // if a newer search, a scope switch or closing the box superseded it.
+  function latestSearch() {
+    let timer,task;
+    function cancel() {
+      clearTimeout(timer);task?.abort();task=null;
+    }
+    function run(wait,path,format,accept,fail) {
+      cancel();
+      const current=task=new AbortController();
+      timer=setTimeout(async()=>{
+        try {
+          const data=await requestMAL(path,current.signal,format);
+          if (task===current) accept(data);
+        } catch {if (task===current) fail();}
+      },wait);
+    }
+    window.addEventListener('pagehide',cancel);
+    return {cancel,run};
+  }
+  function prefixRows(data) {
+    const rows=[];
+    for (const item of data?.categories?.find(c=>c.type==='anime')?.items || []) {
+      const id=Number(item.id),base=animePath(item.url),title=str(item.name),info=item.payload || {};
+      if (!title || !Number.isSafeInteger(id) || id<1 || !new RegExp('^/anime/'+id+'(?:/[^/]+)?$').test(base)) continue;
+      const year=num(info.start_year);
+      rows.push({id,base,title,url:'/anime/'+id,year,group:str(info.media_type),mal:num(info.score),
+        images:covers(item.image_url),sub:[str(info.media_type),year||''].filter(Boolean).join(' · ')});
+    }
+    return rows;
+  }
+  function resultPage(doc,year,offset) {
+    const content=doc.querySelector('#content');
+    if (!content || nativeGate(doc) || !content.querySelector('#advancedsearch')) throw Error();
+    const seen=new Set(),rows=[];
+    let beyond=false,known=false;
+    for (const table of content.querySelectorAll('table')) {
+      const headers=[...(table.rows[0]?.cells||[])].map(el=>text(el).replace(/\.$/,''));
+      if (!headers.includes('Title') || !headers.includes('Score')) continue;
+      for (const tr of [...table.rows].slice(1)) {
+        const cell=key=>tr.cells[headers.indexOf(key)];
+        const title=cell('Title')?.querySelector('a[href*="/anime/"]'),row=title && entry(title,'anime');
+        if (!row || seen.has(row.id) || !text(title)) continue;
+        seen.add(row.id);known=true;
+        row.title=text(title);
+        row.images=picture(tr.querySelector('a[href*="/anime/"] img'),'anime');
+        row.mal=num(text(cell('Score')));row.episodes=num(text(cell('Eps')));
+        row.members=num(text(cell('Members')).replaceAll(',',''));
+        row.group=text(cell('Type'));
+        row.summary=text(cell('Title').querySelector('.pt4'));
+        const date=text(cell('Start Date')).match(/(?:^|[-/])(\d{4}|\d\d)$/)?.[1];
+        if (date) {
+          const pivot=year || new Date().getFullYear()-94;
+          row.year=date.length===4?+date:pivot+((+date-pivot%100+100)%100);
+          if (year && row.year>year) beyond=true;
+        }
+        if (year && row.year!==year) continue;
+        row.sub=[row.group,row.year,row.episodes?row.episodes+t(' eps',' bölüm'):''].filter(Boolean).join(' · ');
+        rows.push(row);
+      }
+    }
+    if (!known && !/no titles that matched|no (?:anime|results) (?:were )?found/i.test(text(content))) throw Error();
+    let next=0;
+    if (!beyond) for (const link of content.querySelectorAll('a[href*="show="]')) {
+      const url=new URL(link.getAttribute('href'),location.origin+'/anime.php');
+      if (url.origin===location.origin && url.pathname==='/anime.php' && Number(url.searchParams.get('show'))===offset+50) next=offset+50;
+    }
+    return {rows,next};
+  }
+  function catalogPoster(row) {
+    const link=anchor(row.url,'','shelf-link'),face=make('div','cover-face');
+    face.append(poster(row));link.title=row.title;
+    if (row.rank) face.append(make('span','rank-number',String(row.rank)));
+    if (row.mal) face.append(make('small','rating-tag','★ '+row.mal.toFixed(2)));
+    link.append(face,make('b','',row.title));
+    if (row.sub && !row.role) link.append(make('small','',row.sub));
+    return previews.wrap(row,link);
+  }
+  // Google Fonts family names only. Local matching never sends what the user
+  // types to Google. Resolve to one exact family before requesting a stylesheet.
+  function fontNames() {
+    return 'ABeeZee|ADLaM Display|AR One Sans|Abel|Abhaya Libre|Aboreto|Abril Fatface|Abyssinica SIL|Aclonica|Acme|Actor|Adamina|Advent Pro|Afacad|Afacad Flux|Agbalumo|Agdasima|Agrave Pro|Agu Display|Aguafina Script|Akatab|Akaya Kanadaka|Akaya Telivigala|Akronim|Akshar|Akt|Aladin|Alan Sans|Alata|Alatsi|Albert Sans|Aldrich|Alef|Alegreya|Alegreya SC|Alegreya Sans|Alegreya Sans SC|Aleo|Alex Brush|Alexandria|Alfa Slab One|Alice|Alien Block|Alike|Alike Angular|Alkalami|Alkatra|Allan|Allerta|Allerta Stencil|Allison|Allkin|Allura|Almarai|Almendra|Almendra Display|Almendra SC|Alumni Sans|Alumni Sans Collegiate One|Alumni Sans Inline One|Alumni Sans Pinstripe|Alumni Sans SC|Alyamama|Amarante|Amaranth|Amarna|Amatic SC|Amethysta|Amiko|Amiri|Amiri Quran|Amita|Anaheim|Ancizar Sans|Ancizar Serif|Andada Pro|Andika|Anek Bangla|Anek Devanagari|Anek Gujarati|Anek Gurmukhi|Anek Kannada|Anek Latin|Anek Malayalam|Anek Odia|Anek Tamil|Anek Telugu|Angkor|Annapurna SIL|Annie Use Your Telescope|Anonymous Pro|Anta|Antic|Antic Didone|Antic Slab|Anton|Anton SC|Antonio|Anuphan|Anybody|Aoboshi One|Arapey|Arbutus|Arbutus Slab|Architects Daughter|Archivo|Archivo Black|Archivo Narrow|Are You Serious|Aref Ruqaa|Aref Ruqaa Ink|Arima|Arimo|Arizonia|Armata|Arsenal|Arsenal SC|Artifika|Arvo|Arya|Asap|Asap Condensed|Asap Sharp|Asar|Asimovian|Asset|Assistant|Asta Sans|Astloch|Asul|Athiti|Atkinson Hyperlegible|Atkinson Hyperlegible Mono|Atkinson Hyperlegible Next|Atma|Atomic Age|Aubrey|Audiowide|Autour One|Average|Average Sans|Averia Gruesa Libre|Averia Libre|Averia Sans Libre|Averia Serif Libre|Azeret Mono|B612|B612 Mono|BBH Bartle|BBH Bogle|BBH Hegarty|BIZ UDGothic|BIZ UDMincho|BIZ UDPGothic|BIZ UDPMincho|BJCree|Babylonica|Bacasime Antique|Bad Script|Badeen Display|Bagel Fat One|Bahiana|Bahianita|Bai Jamjuree|Bakbak One|Ballet|Baloo 2|Baloo Bhai 2|Baloo Bhaijaan 2|Baloo Bhaina 2|Baloo Chettan 2|Baloo Da 2|Baloo Paaji 2|Baloo Tamma 2|Baloo Tammudu 2|Baloo Thambi 2|Balsamiq Sans|Balthazar|Bangers|Barlow|Barlow Condensed|Barlow Semi Condensed|Barriecito|Barrio|Basic|Baskervville|Baskervville SC|Battambang|Baumans|Bayon|Be Vietnam Pro|Beau Rivage|Bebas Neue|Beiruti|Belanosima|Belgrano|Bellefair|Belleza|Bellota|Bellota Text|BenchNine|Benne|Bentham|Berkshire Swash|Besley|Betania Patmos|Betania Patmos GDL|Betania Patmos In|Betania Patmos In GDL|Beth Ellen|Bevan|BhuTuka Expanded One|Big Shoulders|Big Shoulders Inline|Big Shoulders Stencil|Bigelow Rules|Bigshot One|Bilbo|Bilbo Swash Caps|BioRhyme|BioRhyme Expanded|Birthstone|Birthstone Bounce|Biryani|Bitcount|Bitcount Grid Double|Bitcount Grid Double Ink|Bitcount Grid Single|Bitcount Grid Single Ink|Bitcount Ink|Bitcount Prop Double|Bitcount Prop Double Ink|Bitcount Prop Single|Bitcount Prop Single Ink|Bitcount Single|Bitcount Single Ink|Bitter|Black And White Picture|Black Han Sans|Black Ops One|Blaka|Blaka Hollow|Blaka Ink|Blinker|Bodoni Moda|Bodoni Moda SC|Bokor|Boldonse|Bona Nova|Bona Nova SC|Bonbon|Bonheur Royale|Boogaloo|Borel|Bowlby One|Bowlby One SC|Bpmf Huninn|Bpmf Iansui|Bpmf Zihi Kai Std|Braah One|Brawler|Bree Serif|Bricolage Grotesque|Bruno Ace|Bruno Ace SC|Brygada 1918|Bubblegum Sans|Bubbler One|Buda|Buenard|Bungee|Bungee Hairline|Bungee Inline|Bungee Outline|Bungee Shade|Bungee Spice|Bungee Tint|Butcherman|Butterfly Kids|Bytesized|Caacupe One|Cabin|Cabin Condensed|Cabin Sketch|Cactus Classical Serif|Caesar Dressing|Cagliostro|Cairo|Cairo Play|Cal Sans|Caladea|Calistoga|Calligraffitti|Cambay|Cambo|Candal|Cantarell|Cantata One|Cantora One|Caprasimo|Capriola|Caramel|Carattere|Cardo|Carlito|Carme|Carrois Gothic|Carrois Gothic SC|Carter One|Cascadia Code|Cascadia Mono|Castoro|Castoro Titling|Catamaran|Caudex|Cause|Caveat|Caveat Brush|Cedarville Cursive|Ceviche One|Chakra Petch|Changa|Changa One|Chango|Charis SIL|Charm|Charmonman|Chathura|Chau Philomene One|Chela One|Chelsea Market|Chenla|Cherish|Cherry Bomb One|Cherry Cream Soda|Cherry Swash|Chewy|Chicle|Chilanka|Chiron GoRound TC|Chiron Hei HK|Chiron Sung HK|Chivo|Chivo Mono|Chocolate Classical Sans|Chokokutai|Chonburi|Cinzel|Cinzel Decorative|Clarity City|Clicker Script|Climate Crisis|Coda|Codystar|Coiny|Combo|Comfortaa|Comforter|Comforter Brush|Comic Neue|Comic Relief|Coming Soon|Comme|Commissioner|Concert One|Condiment|Content|Contrail One|Convergence|Cookie|Copse|Coral Pixels|Corben|Corinthia|Cormorant|Cormorant Garamond|Cormorant Infant|Cormorant SC|Cormorant Unicase|Cormorant Upright|Cossette Texte|Cossette Titre|Courgette|Courier Prime|Cousine|Coustard|Covered By Your Grace|Crafty Girls|Creepster|Crete Round|Crimson Pro|Crimson Text|Croissant One|Crushed|Cuprum|Cute Font|Cutive|Cutive Mono|DM Mono|DM Sans|DM Serif Display|DM Serif Text|Dai Banna SIL|Damion|Dancing Script|Danfo|Dangrek|Darker Grotesque|Darumadrop One|Datatype|David Libre|Dawning of a New Day|Days One|Dekko|Dela Gothic One|Delicious Handrawn|Delius|Delius Swash Caps|Delius Unicase|Della Respira|Denk One|Devonshire|Dhurjati|Didact Gothic|Diphylleia|Diplomata|Diplomata SC|Do Hyeon|Dokdo|Domine|Donegal One|Dongle|Doppio One|Dorsa|Dosis|DotGothic16|Doto|Dr Sugiyama|Duru Sans|DynaPuff|Dynalight|EB Garamond|Eagle Lake|East Sea Dokdo|Eater|Economica|Eczar|Edu AU VIC WA NT Arrows|Edu AU VIC WA NT Dots|Edu AU VIC WA NT Guides|Edu AU VIC WA NT Hand|Edu AU VIC WA NT Pre|Edu NSW ACT Cursive|Edu NSW ACT Foundation|Edu NSW ACT Hand Pre|Edu QLD Beginner|Edu QLD Hand|Edu SA Beginner|Edu SA Hand|Edu TAS Beginner|Edu VIC WA NT Beginner|Edu VIC WA NT Hand|Edu VIC WA NT Hand Pre|El Messiri|Electrolize|Elms Sans|Elsie|Elsie Swash Caps|Emblema One|Emilys Candy|Encode Sans|Encode Sans Condensed|Encode Sans Expanded|Encode Sans SC|Encode Sans Semi Condensed|Encode Sans Semi Expanded|Engagement|Englebert|Enriqueta|Ephesis|Epilogue|Epunda Sans|Epunda Slab|Erica One|Esteban|Estedad|Estonia|Euphoria Script|Ewert|Exile|Exo|Exo 2|Expletus Sans|Explora|Faculty Glyphic|Fahkwang|Familjen Grotesk|Fanwood Text|Farro|Farsan|Fascinate|Fascinate Inline|Faster One|Fasthand|Fauna One|Faustina|Federant|Federo|Felipa|Fenix|Festive|Figtree|Finger Paint|Finlandica Headline|Finlandica Text|Fira Code|Fira Mono|Fira Sans|Fira Sans Condensed|Fira Sans Extra Condensed|Firjar|Fjalla One|Fjord One|Flamenco|Flavors|Fleur De Leah|Flow Block|Flow Circular|Flow Rounded|Foldit|Fondamento|Fontdiner Swanky|Forum|Fragment Mono|Francois One|Frank Ruhl Libre|Fraunces|Freckle Face|Fredericka the Great|Fredoka|Freehand|Freeman|Fresca|Frijole|Fruktur|Fugaz One|Fuggles|Funnel Display|Funnel Sans|Fustat|Fuzzy Bubbles|GFS Didot|GFS Neohellenic|Ga Maamli|Gabarito|Gabriela|Gaegu|Gafata|Gajraj One|Galada|Galdeano|Galindo|Gamja Flower|Gantari|Gasoek One|Gayathri|Geist|Geist Mono|Geist Pixel|Gelasio|Gemunu Libre|Genos|Gentium Book Plus|Gentium Plus|Geo|Geologica|Geom|Geomini|Georama|Geostar|Geostar Fill|Germania One|Gideon Roman|Gidole|Gidugu|Gilda Display|Girassol|Give You Glory|Glass Antiqua|Glegoo|Gloock|Gloria Hallelujah|Glory|Gluten|Goblin One|Gochi Hand|Goldman|Golos Text|Google Sans|Google Sans Code|Google Sans Flex|Gorditas|Gothic A1|Gotu|Goudy Bookletter 1911|Gowun Batang|Gowun Dodum|Graduate|Grand Hotel|Grandiflora One|Grandstander|Grape Nuts|Gravitas One|Great Vibes|Grechen Fuemen|Grenze|Grenze Gotisch|Grey Qo|Griffy|Gruppo|Gudea|Gugi|Gulzar|Gupter|Gurajada|Gveret Levin|Gwendolyn|Habibi|Hachi Maru Pop|Hahmlet|Halant|Hammersmith One|Hanalei|Hanalei Fill|Handjet|Handlee|Hanken Grotesk|Hanuman|Happy Monkey|Harmattan|Headland One|Hedvig Letters Sans|Hedvig Letters Serif|Heebo|Henny Penny|Hepta Slab|Herr Von Muellerhoff|Hi Melody|Hibur Mono|Hina Mincho|Hind|Hind Guntur|Hind Madurai|Hind Mysuru|Hind Siliguri|Hind Vadodara|Holtwood One SC|Homemade Apple|Homenaje|Honk|Host Grotesk|Hubballi|Hubot Sans|Huninn|Hurricane|IBM Plex Mono|IBM Plex Sans|IBM Plex Sans Arabic|IBM Plex Sans Condensed|IBM Plex Sans Devanagari|IBM Plex Sans Hebrew|IBM Plex Sans JP|IBM Plex Sans KR|IBM Plex Sans Thai|IBM Plex Sans Thai Looped|IBM Plex Serif|IM Fell DW Pica|IM Fell DW Pica SC|IM Fell Double Pica|IM Fell Double Pica SC|IM Fell English|IM Fell English SC|IM Fell French Canon|IM Fell French Canon SC|IM Fell Great Primer|IM Fell Great Primer SC|Iansui|Ibarra Real Nova|Iceberg|Iceland|Idiqlat|Imbue|Imperial Script|Imprima|Inclusive Sans|Inconsolata|Inder|Indie Flower|Ingrid Darling|Inika|Inknut Antiqua|Inria Sans|Inria Serif|Inspiration|Instrument Sans|Instrument Serif|Intel One Mono|Inter|Inter Tight|Iosevka Charon|Iosevka Charon Mono|Irish Grover|Island Moments|Isometra|Istok Web|Italiana|Italianno|Itim|Jacquard 12|Jacquard 12 Charted|Jacquard 24|Jacquard 24 Charted|Jacquarda Bastarda 9|Jacquarda Bastarda 9 Charted|Jacques Francois|Jacques Francois Shadow|Jaini|Jaini Purva|Jaldi|Jaro|Jersey 10|Jersey 10 Charted|Jersey 15|Jersey 15 Charted|Jersey 20|Jersey 20 Charted|Jersey 25|Jersey 25 Charted|JetBrains Mono|Jim Nightshade|Joan|Jockey One|Jolly Lodger|Jomhuria|Jomolhari|Josefin Sans|Josefin Slab|Jost|Joti One|Jua|Judson|Julee|Julius Sans One|Junge|Jura|Just Another Hand|Just Me Again Down Here|K2D|Kablammo|Kadwa|Kaisei Decol|Kaisei HarunoUmi|Kaisei Opti|Kaisei Tokumin|Kalam|Kalnia|Kalnia Glaze|Kameron|Kanchenjunga|Kanit|Kantumruy Pro|Kapakana|Karantina|Karla|Karla Tamil Inclined|Karla Tamil Upright|Karma|Katibeh|Kaushan Script|Kavivanar|Kavoon|Kay Pho Du|Kdam Thmor Pro|Keania One|Kedebideri|Kelly Slab|Kenia|Khand|Khmer|Khula|Kings|Kirang Haerang|Kite One|Kiwi Maru|Klee One|Knewave|KoHo|Kodchasan|Kode Mono|Koh Santepheap|Kolker Brush|Konkhmer Sleokchher|Kosugi|Kosugi Maru|Kotta One|Koulen|Kranky|Kreon|Kripa|Kristi|Krona One|Krub|Kufam|Kulim Park|Kumar One|Kumar One Outline|Kumbh Sans|Kurale|LINE Seed JP|LXGW Marker Gothic|LXGW WenKai Mono TC|LXGW WenKai TC|La Belle Aurore|Labrada|Lacquer|Laila|Lakki Reddy|Lalezar|Lancelot|Langar|Lateef|Lato|Lavishly Yours|League Gothic|League Script|League Spartan|Leckerli One|Ledger|Lekton|Lemon|Lemonada|Lexend|Lexend Deca|Lexend Exa|Lexend Giga|Lexend Mega|Lexend Peta|Lexend Tera|Lexend Zetta|Libertinus Keyboard|Libertinus Math|Libertinus Mono|Libertinus Sans|Libertinus Serif|Libertinus Serif Display|Libre Barcode 128|Libre Barcode 128 Text|Libre Barcode 39|Libre Barcode 39 Extended|Libre Barcode 39 Extended Text|Libre Barcode 39 Text|Libre Barcode EAN13 Text|Libre Baskerville|Libre Bodoni|Libre Caslon Condensed|Libre Caslon Display|Libre Caslon Text|Libre Franklin|Licorice|Life Savers|Lilex|Lilita One|Lily Script One|Limelight|Linden Hill|Linefont|Lisu Bosa|Liter|Literata|Liu Jian Mao Cao|Livvic|Lobster|Lobster Two|Londrina Outline|Londrina Shadow|Londrina Sketch|Londrina Solid|Long Cang|Lora|Love Light|Love Ya Like A Sister|Loved by the King|Lovers Quarrel|Luckiest Guy|Lugrasimo|Lumanosimo|Lunasima|Lusitana|Lustria|Luxurious Roman|Luxurious Script|M PLUS 1|M PLUS 1 Code|M PLUS 1p|M PLUS 2|M PLUS Code Latin|M PLUS Rounded 1c|M PLUS U|Ma Shan Zheng|Macondo|Macondo Swash Caps|Mada|Madimi One|Magra|Maiden Orange|Maitree|Major Mono Display|Mako|Mali|Mallanna|Maname|Mandali|Manjari|Manrope|Mansalva|Manuale|Manufacturing Consent|Marcellus|Marcellus SC|Marck Script|Margarine|Marhey|Markazi Text|Marko One|Marmelad|Martel|Martel Sans|Martian Mono|Marvel|Matangi|Mate|Mate SC|Matemasie|Maven Pro|McLaren|Mea Culpa|Meddon|MedievalSharp|Medula One|Meera Inimai|Megrim|Meie Script|Menbere|Meow Script|Merienda|Merriweather|Merriweather Sans|Metal|Metal Mania|Metamorphous|Metrophobic|Michroma|Micro 5|Micro 5 Charted|Milonga|Miltonian|Miltonian Tattoo|Mina|Mingzat|Miniver|Miranda Sans|Miriam Libre|Mirza|Miss Fajardose|Mitr|Mochiy Pop One|Mochiy Pop P One|Modak|Modern Antiqua|Moderustic|Mogra|Mohave|Moirai One|Molengo|Molle|Momo Signature|Momo Trust Display|Momo Trust Sans|Mona Sans|Monda|Monofett|Monomakh|Monomaniac One|Monoton|Monsieur La Doulaise|Montaga|Montagu Slab|MonteCarlo|Montenegrin Gothic One|Montez|Montserrat|Montserrat Alternates|Montserrat Underline|Moo Lah Lah|Mooli|Moon Dance|Moul|Moulpali|Mountains of Christmas|Mouse Memoirs|Mozilla Headline|Mozilla Text|Mr Bedfort|Mr Dafoe|Mr De Haviland|Mrs Saint Delafield|Mrs Sheppards|Ms Madi|Mukta|Mukta Mahee|Mukta Malar|Mukta Vaani|Mulish|Murecho|MuseoModerno|My Soul|Mynerve|Mystery Quest|NTR|Nabla|Namdhinggo|Nanum Brush Script|Nanum Gothic|Nanum Gothic Coding|Nanum Myeongjo|Nanum Pen Script|Narnoor|Nata Sans|National Park|Neonderthaw|Nerko One|Neucha|Neuton|New Amsterdam|New Rocker|New Tegomin|News Cycle|Newsreader|Niconne|Niramit|Nixie One|Nobile|Nokora|Norican|Nosifer|Notable|Nothing You Could Do|Noticia Text|Noto Color Emoji|Noto Emoji|Noto Kufi Arabic|Noto Music|Noto Naskh Arabic|Noto Nastaliq Urdu|Noto Rashi Hebrew|Noto Sans|Noto Sans Adlam|Noto Sans Adlam Unjoined|Noto Sans Anatolian Hieroglyphs|Noto Sans Arabic|Noto Sans Armenian|Noto Sans Avestan|Noto Sans Balinese|Noto Sans Bamum|Noto Sans Bassa Vah|Noto Sans Batak|Noto Sans Bengali|Noto Sans Bhaiksuki|Noto Sans Brahmi|Noto Sans Buginese|Noto Sans Buhid|Noto Sans Canadian Aboriginal|Noto Sans Carian|Noto Sans Caucasian Albanian|Noto Sans Chakma|Noto Sans Cham|Noto Sans Cherokee|Noto Sans Chorasmian|Noto Sans Coptic|Noto Sans Cuneiform|Noto Sans Cypriot|Noto Sans Cypro Minoan|Noto Sans Deseret|Noto Sans Devanagari|Noto Sans Display|Noto Sans Duployan|Noto Sans Egyptian Hieroglyphs|Noto Sans Elbasan|Noto Sans Elymaic|Noto Sans Ethiopic|Noto Sans Georgian|Noto Sans Glagolitic|Noto Sans Gothic|Noto Sans Grantha|Noto Sans Gujarati|Noto Sans Gunjala Gondi|Noto Sans Gurmukhi|Noto Sans HK|Noto Sans Hanifi Rohingya|Noto Sans Hanunoo|Noto Sans Hatran|Noto Sans Hebrew|Noto Sans Imperial Aramaic|Noto Sans Indic Siyaq Numbers|Noto Sans Inscriptional Pahlavi|Noto Sans Inscriptional Parthian|Noto Sans JP|Noto Sans Javanese|Noto Sans KR|Noto Sans Kaithi|Noto Sans Kannada|Noto Sans Kawi|Noto Sans Kayah Li|Noto Sans Kharoshthi|Noto Sans Khmer|Noto Sans Khojki|Noto Sans Khudawadi|Noto Sans Lao|Noto Sans Lao Looped|Noto Sans Lepcha|Noto Sans Limbu|Noto Sans Linear A|Noto Sans Linear B|Noto Sans Lisu|Noto Sans Lycian|Noto Sans Lydian|Noto Sans Mahajani|Noto Sans Malayalam|Noto Sans Mandaic|Noto Sans Manichaean|Noto Sans Marchen|Noto Sans Masaram Gondi|Noto Sans Math|Noto Sans Mayan Numerals|Noto Sans Medefaidrin|Noto Sans Meetei Mayek|Noto Sans Mende Kikakui|Noto Sans Meroitic|Noto Sans Miao|Noto Sans Modi|Noto Sans Mongolian|Noto Sans Mono|Noto Sans Mro|Noto Sans Multani|Noto Sans Myanmar|Noto Sans NKo|Noto Sans NKo Unjoined|Noto Sans Nabataean|Noto Sans Nag Mundari|Noto Sans Nandinagari|Noto Sans New Tai Lue|Noto Sans Newa|Noto Sans Nushu|Noto Sans Ogham|Noto Sans Ol Chiki|Noto Sans Old Hungarian|Noto Sans Old Italic|Noto Sans Old North Arabian|Noto Sans Old Permic|Noto Sans Old Persian|Noto Sans Old Sogdian|Noto Sans Old South Arabian|Noto Sans Old Turkic|Noto Sans Oriya|Noto Sans Osage|Noto Sans Osmanya|Noto Sans Pahawh Hmong|Noto Sans Palmyrene|Noto Sans Pau Cin Hau|Noto Sans PhagsPa|Noto Sans Phoenician|Noto Sans Psalter Pahlavi|Noto Sans Rejang|Noto Sans Runic|Noto Sans SC|Noto Sans Samaritan|Noto Sans Saurashtra|Noto Sans Sharada|Noto Sans Shavian|Noto Sans Siddham|Noto Sans SignWriting|Noto Sans Sinhala|Noto Sans Sogdian|Noto Sans Sora Sompeng|Noto Sans Soyombo|Noto Sans Sundanese|Noto Sans Sunuwar|Noto Sans Syloti Nagri|Noto Sans Symbols|Noto Sans Symbols 2|Noto Sans Syriac|Noto Sans Syriac Eastern|Noto Sans Syriac Western|Noto Sans TC|Noto Sans Tagalog|Noto Sans Tagbanwa|Noto Sans Tai Le|Noto Sans Tai Tham|Noto Sans Tai Viet|Noto Sans Takri|Noto Sans Tamil|Noto Sans Tamil Supplement|Noto Sans Tangsa|Noto Sans Telugu|Noto Sans Thaana|Noto Sans Thai|Noto Sans Thai Looped|Noto Sans Tifinagh|Noto Sans Tirhuta|Noto Sans Ugaritic|Noto Sans Vai|Noto Sans Vithkuqi|Noto Sans Wancho|Noto Sans Warang Citi|Noto Sans Yi|Noto Sans Zanabazar Square|Noto Serif|Noto Serif Ahom|Noto Serif Armenian|Noto Serif Balinese|Noto Serif Bengali|Noto Serif Devanagari|Noto Serif Display|Noto Serif Dives Akuru|Noto Serif Dogra|Noto Serif Ethiopic|Noto Serif Georgian|Noto Serif Grantha|Noto Serif Gujarati|Noto Serif Gurmukhi|Noto Serif HK|Noto Serif Hebrew|Noto Serif Hentaigana|Noto Serif JP|Noto Serif KR|Noto Serif Kannada|Noto Serif Khitan Small Script|Noto Serif Khmer|Noto Serif Khojki|Noto Serif Lao|Noto Serif Makasar|Noto Serif Malayalam|Noto Serif Myanmar|Noto Serif NP Hmong|Noto Serif Old Uyghur|Noto Serif Oriya|Noto Serif Ottoman Siyaq|Noto Serif SC|Noto Serif Sinhala|Noto Serif TC|Noto Serif Tamil|Noto Serif Tangut|Noto Serif Telugu|Noto Serif Thai|Noto Serif Tibetan|Noto Serif Todhri|Noto Serif Toto|Noto Serif Vithkuqi|Noto Serif Yezidi|Noto Traditional Nushu|Noto Znamenny Musical Notation|Nova Cut|Nova Flat|Nova Mono|Nova Oval|Nova Round|Nova Script|Nova Slim|Nova Square|Numans|Nunito|Nunito Sans|Nuosu SIL|Odibee Sans|Odor Mean Chey|Offside|Oi|Ojuju|Old Standard TT|Oldenburg|Ole|Oleo Script|Oleo Script Swash Caps|Onest|Oooh Baby|Open Sans|Oranienbaum|Orbit|Orbitron|Oregano|Orelega One|Orienta|Original Surfer|Oswald|Outfit|Over the Rainbow|Overlock|Overlock SC|Overpass|Overpass Mono|Ovo|Oxanium|Oxygen|Oxygen Mono|PT Mono|PT Sans|PT Sans Caption|PT Sans Narrow|PT Serif|PT Serif Caption|Pacifico|Padauk|Padyakke Expanded One|Palanquin|Palanquin Dark|Palette Mosaic|Pangolin|Paprika|Parastoo|Parisienne|Parkinsans|Passero One|Passion One|Passions Conflict|Pathway Extreme|Pathway Gothic One|Patrick Hand|Patrick Hand SC|Pattaya|Patua One|Pavanam|Paytone One|Peddana|Peralta|Permanent Marker|Petemoss|Petit Formal Script|Petrona|Phetsarath|Philosopher|Phudu|Piazzolla|Piedra|Pinyon Script|Pirata One|Pixelify Sans|Plaster|Platypi|Play|Playball|Playfair|Playfair Display|Playfair Display SC|Playpen Sans|Playpen Sans Arabic|Playpen Sans Deva|Playpen Sans Hebrew|Playpen Sans Thai|Playwrite AR|Playwrite AR Guides|Playwrite AT|Playwrite AT Guides|Playwrite AU NSW|Playwrite AU NSW Guides|Playwrite AU QLD|Playwrite AU QLD Guides|Playwrite AU SA|Playwrite AU SA Guides|Playwrite AU TAS|Playwrite AU TAS Guides|Playwrite AU VIC|Playwrite AU VIC Guides|Playwrite BE VLG|Playwrite BE VLG Guides|Playwrite BE WAL|Playwrite BE WAL Guides|Playwrite BR|Playwrite BR Guides|Playwrite CA|Playwrite CA Guides|Playwrite CL|Playwrite CL Guides|Playwrite CO|Playwrite CO Guides|Playwrite CU|Playwrite CU Guides|Playwrite CZ|Playwrite CZ Guides|Playwrite DE Grund|Playwrite DE Grund Guides|Playwrite DE LA|Playwrite DE LA Guides|Playwrite DE SAS|Playwrite DE SAS Guides|Playwrite DE VA|Playwrite DE VA Guides|Playwrite DK Loopet|Playwrite DK Loopet Guides|Playwrite DK Uloopet|Playwrite DK Uloopet Guides|Playwrite ES|Playwrite ES Deco|Playwrite ES Deco Guides|Playwrite ES Guides|Playwrite FR Moderne|Playwrite FR Moderne Guides|Playwrite FR Trad|Playwrite FR Trad Guides|Playwrite GB J|Playwrite GB J Guides|Playwrite GB S|Playwrite GB S Guides|Playwrite HR|Playwrite HR Guides|Playwrite HR Lijeva|Playwrite HR Lijeva Guides|Playwrite HU|Playwrite HU Guides|Playwrite ID|Playwrite ID Guides|Playwrite IE|Playwrite IE Guides|Playwrite IN|Playwrite IN Guides|Playwrite IS|Playwrite IS Guides|Playwrite IT Moderna|Playwrite IT Moderna Guides|Playwrite IT Trad|Playwrite IT Trad Guides|Playwrite MX|Playwrite MX Guides|Playwrite NG Modern|Playwrite NG Modern Guides|Playwrite NL|Playwrite NL Guides|Playwrite NO|Playwrite NO Guides|Playwrite NZ|Playwrite NZ Basic|Playwrite NZ Basic Guides|Playwrite NZ Guides|Playwrite PE|Playwrite PE Guides|Playwrite PL|Playwrite PL Guides|Playwrite PT|Playwrite PT Guides|Playwrite RO|Playwrite RO Guides|Playwrite SK|Playwrite SK Guides|Playwrite TZ|Playwrite TZ Guides|Playwrite US Modern|Playwrite US Modern Guides|Playwrite US Trad|Playwrite US Trad Guides|Playwrite VN|Playwrite VN Guides|Playwrite ZA|Playwrite ZA Guides|Pliant|Plus Jakarta Sans|Pochaevsk|Podkova|Poetsen One|Poiret One|Poller One|Poltawski Nowy|Poly|Pompiere|Ponnala|Ponomar|Pontano Sans|Poor Story|Poppins|Port Lligat Sans|Port Lligat Slab|Potta One|Pragati Narrow|Praise|Prata|Preahvihear|Press Start 2P|Pridi|Princess Sofia|Prociono|Prompt|Prosto One|Protest Guerrilla|Protest Revolution|Protest Riot|Protest Strike|Proza Libre|Public Sans|Puppies Play|Puritan|Purple Purse|Qahiri|Quando|Quantico|Quattrocento|Quattrocento Sans|Questrial|Quicksand|Quintessential|Qwigley|Qwitcher Grypen|REM|Racing Sans One|Radio Canada|Radio Canada Big|Radley|Rajdhani|Rakkas|Raleway|Raleway Dots|Ramabhadra|Ramaraja|Rambla|Rammetto One|Rampart One|Ramsina|Ranchers|Rancho|Ranga|Rasa|Rationale|Ravi Prakash|Readex Pro|Recursive|Red Hat Display|Red Hat Mono|Red Hat Text|Red Rose|Redacted|Redacted Script|Redaction|Redaction 10|Redaction 100|Redaction 20|Redaction 35|Redaction 50|Redaction 70|Reddit Mono|Reddit Sans|Reddit Sans Condensed|Redressed|Reem Kufi|Reem Kufi Fun|Reem Kufi Ink|Reenie Beanie|Reggae One|Rethink Sans|Revalia|Rhodium Libre|Ribeye|Ribeye Marrow|Righteous|Risque|Road Rage|Roboto|Roboto Condensed|Roboto Flex|Roboto Mono|Roboto Serif|Roboto Slab|Rochester|Rock 3D|Rock Salt|RocknRoll One|Rokkitt|Romanesco|Ropa Sans|Rosario|Rosarivo|Rouge Script|Rowdies|Rozha One|Rubik|Rubik 80s Fade|Rubik Beastly|Rubik Broken Fax|Rubik Bubbles|Rubik Burned|Rubik Dirt|Rubik Distressed|Rubik Doodle Shadow|Rubik Doodle Triangles|Rubik Gemstones|Rubik Glitch|Rubik Glitch Pop|Rubik Iso|Rubik Lines|Rubik Maps|Rubik Marker Hatch|Rubik Maze|Rubik Microbe|Rubik Mono One|Rubik Moonrocks|Rubik Pixels|Rubik Puddles|Rubik Scribble|Rubik Spray Paint|Rubik Storm|Rubik Vinyl|Rubik Wet Paint|Ruda|Rufina|Ruge Boogie|Ruluko|Rum Raisin|Ruslan Display|Russo One|Ruthie|Ruwudu|Rye|SN Pro|STIX Two Math|STIX Two Text|SUSE|SUSE Mono|Sacramento|Sahitya|Sail|Saira|Saira Condensed|Saira Extra Condensed|Saira Semi Condensed|Saira Stencil|Salsa|Sanchez|Sancreek|Sankofa Display|Sansation|Sansita|Sansita Swashed|Sarabun|Sarala|Sarina|Sarpanch|Sassy Frass|Satisfy|Savate|Sawarabi Gothic|Sawarabi Mincho|Scada|Scheherazade New|Schibsted Grotesk|Schoolbell|Science Gothic|Scope One|Scoutie Sans|Seaweed Script|Secular One|Sedan|Sedan SC|Sedgwick Ave|Sedgwick Ave Display|Sekuya|Sen|Send Flowers|Sevillana|Seymour One|Shadows Into Light|Shadows Into Light Two|Shafarik|Shalimar|Shantell Sans|Shanti|Share|Share Tech|Share Tech Mono|Shippori Antique|Shippori Antique B1|Shippori Mincho|Shippori Mincho B1|Shizuru|Shojumaru|Short Stack|Shrikhand|Siemreap|Sigmar|Sigmar One|Signika|Signika Negative|Silkscreen|Simonetta|Single Day|Sintony|Sirin Stencil|Sirivennela|Six Caps|Sixtyfour|Sixtyfour Convergence|Skranji|Slabo 13px|Slabo 27px|Slackey|Slackside One|Smokum|Smooch|Smooch Sans|Smythe|Sniglet|Snippet|Snowburst One|Sofadi One|Sofia|Sofia Sans|Sofia Sans Condensed|Sofia Sans Extra Condensed|Sofia Sans Semi Condensed|Solitreo|Solway|Sometype Mono|Song Myung|Sono|Sonsie One|Sora|Sorts Mill Goudy|Sour Gummy|Source Code Pro|Source Sans 3|Source Serif 4|Space Grotesk|Space Mono|Special Elite|Special Gothic|Special Gothic Condensed One|Special Gothic Expanded One|Spectral|Spectral SC|Spicy Rice|Spinnaker|Spirax|Splash|Spline Sans|Spline Sans Mono|Squada One|Square Peg|Sree Krushnadevaraya|Sriracha|Srisakdi|Staatliches|Stack Sans Headline|Stack Sans Notch|Stack Sans Text|Stalemate|Stalinist One|Stardos Stencil|Stick|Stick No Bills|Stint Ultra Condensed|Stint Ultra Expanded|Stoke|Story Script|Strait|Strichpunkt Sans|Style Script|Stylish|Sue Ellen Francisco|Suez One|Sulphur Point|Sumana|Sunflower|Sunshiney|Supermercado One|Sura|Suranna|Suravaram|Suwannaphum|Swanky and Moo Moo|Syncopate|Syne|Syne Mono|Syne Tactile|TASA Explorer|TASA Orbiter|Tac One|Tagesschrift|Tai Heritage Pro|Tajawal|Tangerine|Tapestry|Taprom|Tauri|Taviraj|Teachers|Teko|Tektur|Telex|Tenali Ramakrishna|Tenor Sans|Text Me One|Texturina|Thasadith|The Girl Next Door|The Nautigal|Tienne|TikTok Sans|Tillana|Tilt Neon|Tilt Prism|Tilt Warp|Timmana|Tinos|Tiny5|Tiny5 Duo|Tiro Bangla|Tiro Devanagari Hindi|Tiro Devanagari Marathi|Tiro Devanagari Sanskrit|Tiro Gurmukhi|Tiro Kannada|Tiro Tamil|Tiro Telugu|Tirra|Titan One|Titillium Web|Tomorrow|Tourney|Trade Winds|Train One|Triodion|Trirong|Trispace|Trocchi|Trochut|Truculenta|Trykker|Tsukimi Rounded|Tuffy|Tulpen One|Turret Road|Twinkle Star|Ubuntu|Ubuntu Condensed|Ubuntu Mono|Ubuntu Sans|Ubuntu Sans Mono|Uchen|Ultra|Unbounded|Uncial Antiqua|Underdog|Unica One|UnifrakturCook|UnifrakturMaguntia|Unkempt|Unlock|Unna|UoqMunThenKhung|Updock|Urbanist|VT323|Valley Sans|Vampiro One|Varela|Varela Round|Varta|Vast Shadow|Vazirmatn|Vend Sans|Vesper Libre|Viaoda Libre|Vibes|Vibur|Victor Mono|Vidaloka|Viga|Vina Sans|Voces|Volkhov|Vollkorn|Vollkorn SC|Voltaire|Vujahday Script|WDXL Lubrifont JP N|WDXL Lubrifont SC|WDXL Lubrifont TC|Waiting for the Sunrise|Wallpoet|Walter Turncoat|Warnes|Water Brush|Waterfall|Wavefont|Wellfleet|Wendy One|Whisper|WindSong|Winky Rough|Winky Sans|Wire One|Wittgenstein|Wix Madefor Display|Wix Madefor Text|Work Sans|Workbench|Xanh Mono|Xmind|Yaldevi|Yanone Kaffeesatz|Yantramanav|Yarndings 12|Yarndings 12 Charted|Yarndings 20|Yarndings 20 Charted|Yatra One|Yellowtail|Yeon Sung|Yeseva One|Yesteryear|Yomogi|Young Serif|Yrsa|Ysabeau|Ysabeau Infant|Ysabeau Office|Ysabeau SC|Yuji Boku|Yuji Hentaigana Akari|Yuji Hentaigana Akebono|Yuji Mai|Yuji Syuku|Yusei Magic|Yuyu|Yuyu Short|ZCOOL KuaiLe|ZCOOL QingKe HuangYou|ZCOOL XiaoWei|Zain|Zalando Sans|Zalando Sans Expanded|Zalando Sans SemiExpanded|Zen Antique|Zen Antique Soft|Zen Dots|Zen Kaku Gothic Antique|Zen Kaku Gothic New|Zen Kurenaido|Zen Loop|Zen Maru Gothic|Zen Old Mincho|Zen Tokyo Zoo|Zeyada|Zhi Mang Xing|Zilla Slab|Zilla Slab Highlight'.split('|');
+  }
+  function appearance() {
+    const palette={
+      bg:['#100e0d',t('Background','Arka plan')],glow:['#432311',t('Ambient glow','Ortam ışığı')],
+      panel:['#1d1814',t('Panels','Paneller')],field:['#16120f',t('Inputs','Giriş alanları')],
+      text:['#fff7f0',t('Body text','Metin')],title:['#fff6ec',t('Headings','Başlıklar')],
+      muted:['#dec4ad',t('Details','Detaylar')],line:['#956d4f',t('Borders','Kenarlıklar')],
+      accent:['#ffa14f',t('Buttons','Düğmeler')],link:['#ffbd81',t('Links & focus','Bağlantı ve odak')],
+      score:['#ffda84',t('Scores','Puanlar')],heart:['#ffac5a',t('Favorites','Favoriler')],
+      progress:['#ff9138',t('Progress','İlerleme')],runes:['#ffbf73',t('Runes','Rünler')]
+    };
+    const defaults=Object.fromEntries(Object.entries(palette).map(([k,[value]])=>[k,value]));
+    const key='appearance',stored=decode(setting(key)),colors={...defaults};
+    for (const k of Object.keys(colors)) if (/^#[0-9a-f]{6}$/i.test(stored?.colors?.[k])) colors[k]=stored.colors[k];
+    let families,liveFont='',sheet,editor;
+    function family(raw) {
+      families ||= fontNames();
+      return families.find(name=>name.toLowerCase()===raw.trim().replace(/\s+/g,' ').toLowerCase());
+    }
+    const loadedFont=typeof stored?.font==='string' && family(stored.font) || '';
+    function hexContrast(hex) {
+      const [r,g,b]=hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+      return .2126*r+.7152*g+.0722*b;
+    }
+    function paint(values) {
+      const keys=[];
+      for (const [name,base] of Object.entries(defaults)) {
+        const val=values[name];app.style.setProperty('--look-'+name,val);
+        if (val!==base) keys.push(name);
+      }
+      app.style.setProperty('--look-on',hexContrast(values.accent)>.179?'#100e0d':'#fff');
+      app.dataset.look=keys.join(' ');
+    }
+    function loadFont(name) {
+      if (!name || name===liveFont) return Promise.resolve(null);
+      const link=document.createElement('link');
+      link.rel='stylesheet';link.referrerPolicy='no-referrer';
+      link.href='https://fonts.googleapis.com/css2?'+new URLSearchParams({family:name,display:'swap'});
+      return new Promise((resolve,reject)=>{
+        const fail=()=>{clearTimeout(timeout);link.remove();reject(Error('Font unavailable'));};
+        const timeout=setTimeout(fail,14000);
+        link.onerror=fail;
+        link.onload=async()=>{
+          try {
+            const faces=await document.fonts.load('16px "'+name+'"','Aa');
+            if (!faces.length) return fail();
+            clearTimeout(timeout);resolve(link);
+          } catch {fail();}
+        };
+        document.head.append(link);
+      });
+    }
+    function setFont(name,link) {
+      if (name===liveFont) {link?.remove();return;}
+      sheet?.remove();sheet=link;liveFont=name;
+      if (name) app.style.setProperty('--look-font','"'+name+'", "Segoe UI", sans-serif');
+      else app.style.removeProperty('--look-font');
+      app.toggleAttribute('data-font',!!name);
+    }
+    paint(colors);
+    let savedFont=loadedFont;
+    if (savedFont) loadFont(savedFont).then(link=>{
+      if (savedFont===loadedFont) setFont(loadedFont,link);else link.remove();
+    }).catch(()=>{if (savedFont===loadedFont) message(t('Font unavailable. Using system type.','Font yüklenemedi. Sistem yazı tipi kullanılıyor.'));});
+    function open() {
+      if (editor?.open) return;
+      previews.close();
+      const draft={...colors},dlg=editor=make('dialog','theme-editor');
+      const head=make('div','theme-head'),title=make('h2','',t('Theme studio','Tema stüdyosu'));
+      const close=action('×',()=>dlg.close(),'theme-close');
+      close.setAttribute('aria-label',t('Close','Kapat'));
+      head.append(title,close);dlg.setAttribute('aria-label',title.textContent);
+      const swatches=make('div','theme-swatches'),buttons=make('div','theme-palettes');
+      const sample=make('div','theme-sample');
+      sample.append(make('strong','','Fate/Zero'),make('span','','★ 8.26'),make('small','','TV  ·  2011'),make('b','',t('My list','Listem')));
+      const controls=new Map();
+      const status=make('div','theme-status');status.setAttribute('role','status');
+      function reflect() {
+        paint(draft);
+        presets.forEach(([,values],i)=>buttons.children[i].setAttribute('aria-pressed',
+          String(Object.entries({...defaults,...values}).every(([k,v])=>draft[k]===v))));
+        const a=hexContrast(draft.bg),b=hexContrast(draft.text);
+        status.textContent=(Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5?t('Low text contrast on this background.','Metin bu zeminde zor okunabilir.'):'';
+        for (const [key,picker] of controls) {
+          picker.value=draft[key];picker.title=draft[key];
+        }
+      }
+      for (const [name,[,label]] of Object.entries(palette)) {
+        const row=make('label',''),picker=make('input','');
+        picker.type='color';picker.id='theme-'+name;controls.set(name,picker);
+        picker.oninput=()=>{draft[name]=picker.value;reflect();};
+        row.append(picker,make('span','',label));swatches.append(row);
+      }
+      const presets=[
+        [t('Ember','Kor'),defaults],
+        [t('Tide','Gelgit'),{bg:'#07131a',glow:'#114251',panel:'#122930',field:'#08171e',accent:'#63dfcb',link:'#9ceee4',muted:'#b2ced6',line:'#498794',heart:'#ff899a',progress:'#5edac5',runes:'#79fff4'}],
+        [t('Sakura','Sakura'),{bg:'#1a1015',glow:'#552332',panel:'#2b1a23',field:'#1c1117',accent:'#ff92ad',link:'#ffc2cc',muted:'#dfbdc2',line:'#975365',heart:'#ff6396',progress:'#ff93ac',runes:'#ffccdb'}],
+        [t('Graphite','Grafit'),{bg:'#101113',glow:'#20252a',panel:'#202326',field:'#101214',accent:'#e8edef',link:'#cfdfe8',muted:'#c4ccd0',line:'#67737d',heart:'#fb887b',progress:'#cee3f3',runes:'#ccddea'}]
+      ];
+      for (const [name,values] of presets) {
+        const b=action(name,()=>{Object.assign(draft,defaults,values);reflect();});
+        b.style.setProperty('--preset',values.accent);buttons.append(b);
+      }
+      const font=make('input','');font.id='theme-font';font.placeholder='Open Sans';font.value=savedFont;
+      font.setAttribute('list','mpg-fonts');font.autocomplete='off';font.maxLength=96;
+      const fonts=make('datalist','');fonts.id='mpg-fonts';
+      font.oninput=()=>{
+        const query=font.value.trim().toLowerCase();
+        fonts.replaceChildren();status.textContent='';
+        if (!query) return;
+        families ||= fontNames();
+        for (const name of families.filter(v=>v.toLowerCase().includes(query)).slice(0,24)) {
+          const opt=make('option','');opt.value=name;fonts.append(opt);
+        }
+      };
+      const fontLabel=make('label','theme-label',t('Google Fonts · family name','Google Fonts · yazı tipi adı'));
+      fontLabel.htmlFor=font.id;
+      const note=make('small','',t('Apply connects to Google Fonts now and on future visits. Leave blank for the system font.',
+        'Uygula, Google Fonts’a şimdi ve sonraki ziyaretlerde bağlanır. Sistem fontu için boş bırak.'));
+      const reset=action(t('Reset all','Tümünü sıfırla'),()=>{Object.assign(draft,defaults);font.value='';reflect();},'theme-reset');
+      const apply=action(t('Apply','Uygula'),async()=>{
+        const name=font.value.trim()?family(font.value):'';
+        if (name===undefined) {status.textContent=t('Unknown font. Choose a Google Fonts family.','Font bulunamadı. Bir Google Fonts ailesi seç.');font.focus();return;}
+        apply.disabled=true;status.textContent=t('Applying…','Uygulanıyor…');
+        try {
+          const link=await loadFont(name);
+          if (!dlg.open) {link?.remove();return;}
+          setFont(name,link);savedFont=name;Object.assign(colors,draft);
+          const ok=saveSetting(key,JSON.stringify({colors,font:name}));
+          dlg.close();
+          if (!ok) message(t('Theme saved for this page only.','Tema yalnız bu sayfaya uygulandı.'));
+        } catch {status.textContent=t('Could not load font. Try a different name.','Font yüklenemedi. Başka bir ad dene.');}
+        finally {apply.disabled=false;}
+      },'theme-apply');
+      font.onkeydown=e=>{if (e.key==='Enter'&&!e.isComposing) {e.preventDefault();apply.click();}};
+      const foot=make('div','theme-foot');foot.append(reset,apply);
+      const body=make('div','theme-body');body.append(buttons,sample,swatches,fontLabel,font,fonts,note,status);
+      dlg.append(head,body,foot);app.append(dlg);reflect();
+      dlg.onclose=()=>{paint(colors);dlg.remove();};dlg.showModal();
+    }
+    return {button:()=>action(t('Theme studio','Tema stüdyosu'),open,'theme-open'),
+      frame:()=>liveFont?{name:liveFont,href:sheet.href}:null};
+  }
+
+
+
+  function mountFinder() {
+    const form=document.querySelector('#content #advancedsearch'),ctx=openPortal(account()),{page}=ctx;
+    const finder=make('section','finder'),title=make('h1','',t('Anime search','Anime ara'));
+    const tools=make('form','finder-tools'),line=make('div','finder-line'),field=make('input','');
+    field.id='anime-query';field.type='search';field.autocomplete='off';field.maxLength=160;
+    field.placeholder=t('Search by anime title','Anime adına göre ara');field.setAttribute('aria-label',field.placeholder);
+    field.value=params.get('q')||'';
+    const submit=make('button','warm',t('Search','Ara'));submit.type='submit';
+    line.innerHTML=icon('search');line.append(field,submit);
+    const choices=make('div','finder-choices'),status=make('span','finder-status'),grid=make('div','catalog-grid finder-grid');
+    status.setAttribute('role','status');
+    const select=(key,label,values,initial)=>{
+      const input=make('select',''),op=make('option','',label);
+      input.id='finder-'+key;input.setAttribute('aria-label',label);op.value='';input.append(op);
+      for (const [value,name] of values) {
+        if (!/^[1-9]\d{0,3}$/.test(value) || !name) continue;
+        const item=make('option','',name);item.value=value;item.selected=value===initial;input.append(item);
+      }
+      choices.append(input);return input;
+    };
+    const options=key=>[...form.querySelectorAll('select[name="'+key+'"] option')].map(e=>[e.value,text(e)]);
+    const names=[...form.querySelectorAll('input[name="genre[]"]')].map(e=>{
+      const name=text(e.parentElement.querySelector('p') || e.nextElementSibling).replace(/\s*\([\d,]+\)$/,'');
+      return [e.value,tr?genreNames[name]||name:name];
+    }).sort((a,b)=>collator.compare(a[1],b[1]));
+    const genre=select('genre',t('All genres','Tüm türler'),names,params.get('genre[]'));
+    const year=select('year',t('Start year','Başlangıç yılı'),options('sy'),params.get('sy'));
+    const score=select('score',t('Min. score','En düşük puan'),Array.from({length:10},(_,i)=>[String(10-i),'★ '+(10-i)+(i?'+':'')]),params.get('score'));
+    const type=select('type',t('All formats','Tüm formatlar'),options('type'),params.get('type'));
+    const reset=action(t('Reset','Sıfırla'),()=>{for (const el of choices.querySelectorAll('select')) el.value='';field.value='';searchNow();field.focus();},'finder-reset');
+    const latest=latestSearch(),rows=new Map();
+    let next=0;
+    const more=action(t('Show more','Daha fazla'),()=>searchNow(0,next),'more-pairs finder-more');
+    const retry=action(t('Retry','Yeniden dene'),()=>searchNow(0,next),'finder-retry');
+    const counts=make('div','finder-counts');
+    counts.append(status,retry);choices.append(reset);tools.append(line,choices);
+    finder.append(title,tools,counts,grid,more);page.append(finder);
+    function searchNow(wait=0,offset=0,initial=false) {
+      previews.close();latest.cancel();retry.hidden=more.hidden=true;
+      const append=offset>0 && !initial;
+      if (!append) {rows.clear();grid.replaceChildren();next=0;ctx.reindex([]);}
+      const query=new URLSearchParams(),value=field.value.trim();
+      if (value) query.set('q',value);
+      for (const [key,input] of [['genre[]',genre],['sy',year],['score',score],['type',type]]) {
+        input.classList.toggle('chosen',!!input.value);
+        if (input.value) query.set(key,input.value);
+      }
+      const discover=!query.size;
+      reset.disabled=discover;
+      const address='/anime.php'+(query.size?'?'+query:'');
+      if (!initial && !append && location.pathname+location.search!==address)
+        history.replaceState(history.state,'',address);
+      const finish=data=>{
+        next=data.next;
+        const cards=[];
+        for (const row of data.rows) {
+          if (rows.has(row.id) || row.mal<Number(score.value)) continue;
+          rows.set(row.id,row);
+          const card=catalogPoster(row);card.style.setProperty('--delay',Math.min(6,cards.length)*28+'ms');cards.push(card);
+        }
+        grid.append(...cards);ctx.index(data.rows);
+        grid.removeAttribute('aria-busy');
+        status.textContent=!rows.size?t('No matches. Try a different title or fewer filters.','Eşleşme yok. Başlığı değiştir veya filtreleri azalt.'):
+          (discover?t('Highly rated on MAL','MAL’da yüksek puan alanlar'):t('Results','Sonuçlar'))+'  ·  '+fmt.format(rows.size)+(next?'+':'');
+        more.hidden=!next;
+      };
+      const failed=()=>{
+        status.textContent=t('MAL search is unavailable.','MAL aramasına ulaşılamadı.');
+        grid.removeAttribute('aria-busy');retry.hidden=false;next=offset;
+      };
+      if (initial && !discover && !year.value) {
+        try {finish(resultPage(document,0,offset));return;} catch { /* Request standard columns below. */ }
+      }
+      grid.setAttribute('aria-busy','true');status.textContent=t('Searching MAL…','MAL’da aranıyor…');
+      if (!value) query.set('q','');
+      if (discover) {query.set('score','8');query.set('o','3');query.set('w','1');}
+      // MAL's end filter excludes shows which finish in another year.
+      // Start at January 1 in ascending order, stopping at the next year.
+      if (year.value) for (const [key,v] of Object.entries({sm:1,sd:1,o:2,w:2})) query.set(key,v);
+      for (const c of 'abcdf') query.append('c[]',c);
+      if (offset) query.set('show',offset);
+      latest.run(wait,'/anime.php?'+query,'search',html=>{
+        const temp=document.createElement('template');temp.innerHTML=html;
+        finish(resultPage(temp.content,+year.value,offset));
+      },failed);
+    }
+    field.oninput=e=>{if (!e.isComposing) searchNow(320);};
+    field.oncompositionend=()=>searchNow(320);
+    choices.onchange=()=>searchNow(100);
+    tools.onsubmit=e=>{e.preventDefault();searchNow();};
+    let first=true;
+    portal={show(){if (first) {first=false;searchNow(0,num(params.get('show')),true);}},
+      hide(){latest.cancel();first=grid.hasAttribute('aria-busy');},
+      escape(){if (root.activeElement!==field) return false;field.blur();return true;}};
+    previews.show();configurePortal(ctx,new Map());showPortal(ctx);
+  }
+
   function mountCatalog() {
     if (nativeGate()) return;
     const content=document.querySelector('#content') || document.querySelector('main');
@@ -5486,19 +5877,12 @@
       count.textContent=selected.length?fmt.format(selected.length)+' / '+fmt.format(rows.length):t('No matches','Eşleşme yok');
       const nodes=[];
       for (const row of selected.slice(0,limit)) {
-        const link=anchor(row.url,'','shelf-link'),face=make('div','cover-face');
-        face.append(poster(row));link.title=row.title;
-        if (row.rank) face.append(make('span','rank-number',String(row.rank)));
-        if (row.mal) face.append(make('small','rating-tag','★ '+row.mal.toFixed(2)));
-        link.append(face,make('b','',row.title));
+        const card=catalogPoster(row);
         if (row.role) {
           const item=make('div','credit-item'),role=anchor(row.role.url,'','cast-voice');
           if (row.role.images.length) role.append(poster(row.role));
-          role.append(make('b','',row.role.title));item.append(quick.wrap(row,link),role);nodes.push(item);
-        } else {
-          if (row.sub) link.append(make('small','',row.sub));
-          nodes.push(quick?quick.wrap(row,link):link);
-        }
+          role.append(make('b','',row.role.title));item.append(card,role);nodes.push(item);
+        } else nodes.push(card);
       }
       grid.replaceChildren(...nodes);
       more.hidden=limit>=selected.length;
@@ -5949,6 +6333,8 @@
     configurePortal(ctx,sections);
     showPortal(ctx);
   }
+  const look=appearance();
+  if (match) panel.prepend(look.button());
   const previews=quickPreviews(account() || (match && ['1','true'].includes(document.body.dataset.owner)?owner:''));
   try {
     if (previewOnly) {
@@ -5961,6 +6347,7 @@
       app.replaceChildren(toast);document.documentElement.append(host);
       previews.enter(firstCover);
     }
+    else if (finderRoute && !nativeGate()) mountFinder();
     else if (reading) mountReading();
     else if (catalog) mountCatalog();
     else if (anime) {
@@ -7429,6 +7816,114 @@
       .poll-row {grid-template-columns:1fr auto auto;gap:4px 14px}
       .poll-meter {grid-area:2/1/3/-1;height:4px}
       .poll-list {gap:11px}
+    }
+    #find-anime,.finder-jump,.finder-retry,.finder-reset {color:#ffbd81;font-weight:600;font-size:14px;white-space:nowrap}
+    #find-anime {padding:9px 0}
+    .finder-jump {grid-column:1/-1;display:flex;align-items:center;min-height:34px}
+    .instant-results {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 14px}
+    .instant-results .quick-match {font-size:14px;gap:10px;padding:8px 0}
+    .instant-results .quick-match .art {width:53px;height:75px;flex:none;object-fit:cover}
+    .quick-match b {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .quick-match small {display:block;color:#ffce92;font-size:13px;font-weight:500;margin-top:5px}
+    .finder {padding-top:clamp(22px,3vw,52px)}
+    .finder h1 {font-size:clamp(34px,3vw,49px);letter-spacing:-.045em;margin:0 0 22px;line-height:1.1}
+    .finder-tools,.finder-line,.finder-choices,.finder-counts {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .finder-tools {gap:14px 20px}
+    .finder-line {flex:1 1 390px;flex-wrap:nowrap;background:#120f0dcc;border:1px solid #edc5a343;padding:5px 5px 5px 17px;border-radius:4px}
+    .finder-line:focus-within {border-color:#ffa14f;box-shadow:0 0 0 2px #ff984c22}
+    .finder-line svg {color:#ffbb7f}
+    #anime-query {padding:5px 0;background:none;border:none;outline:0;min-width:0;width:100%;font-size:18px}
+    .finder-line .warm {min-height:42px;padding:9px 22px}
+    .finder-choices {gap:8px;flex-wrap:nowrap;min-width:0}
+    @media(min-width:731px) and (max-width:1180px){.finder-line {flex-basis:100%}.finder-choices {width:100%}.finder-choices select {flex:1;max-width:none!important}}
+    .finder-choices select {width:142px;max-width:155px;min-height:46px;font-size:15px;padding:8px 11px}
+    .finder-choices select.chosen {border-color:#ffad66;color:#ffc58a}
+    .finder-reset {padding:10px}
+    .finder-counts {min-height:63px;font-size:15px;font-weight:600;color:#eed4be;font-variant-numeric:tabular-nums}
+    .finder-grid[aria-busy=true]:empty {min-height:2px;background:#fff1}
+    #app:not(.still) .finder-grid[aria-busy=true]:empty:before {content:"";height:2px;grid-column:1/-1;background:linear-gradient(90deg,transparent,#ffa14f,transparent) 0 0/40% 100% no-repeat;animation:finder-line 1.15s infinite ease-in-out}
+    #app:not(.still) :is(.finder-grid .quick-card,.quick-match) {animation:quick-lift .24s var(--delay,0s) var(--ease) backwards}
+    @keyframes finder-line {from {background-position:-70% 0}to {background-position:170% 0}}
+    @media(max-width:730px){
+      .finder-choices {display:grid;width:100%;grid-template-columns:1fr 1fr}
+      .finder-choices select {width:100%;min-width:0;max-width:none}
+      .finder-reset {position:absolute;right:var(--gutter);top:24px}
+      .finder {position:relative}
+      .finder h1 {font-size:30px;margin-right:76px}
+      .finder-line {padding-left:12px;gap:7px}
+      .finder-line .warm {padding-inline:13px}
+      #anime-query {font-size:16px}
+    }
+    @media(max-width:540px){.instant-results {grid-template-columns:1fr}.finder-counts {min-height:52px}}
+    .theme-open {width:100%;display:flex;gap:12px;justify-content:flex-start;padding:11px 14px;background:#fff1;border:1px solid #fff2;min-height:44px;border-radius:4px;font-weight:650;margin:8px 0}
+    .theme-open:before {content:"";height:14px;width:14px;background:var(--look-accent);box-shadow:5px -3px var(--look-link),10px -6px var(--look-score);border:1px solid #141210;border-radius:2px;margin-right:7px}
+    .theme-open:hover {background:#ffffff1a}
+    .theme-editor {padding:0;border:1px solid #f4cdab46;border-radius:5px;background:#1c1714;color:#fff3e9;width:min(600px,94vw);max-width:none;max-height:92dvh;color-scheme:dark;font-size:15px}
+    .theme-editor[open] {display:flex;flex-direction:column}
+    .theme-editor::backdrop {background:#07040377}
+    .theme-head,.theme-foot,.theme-palettes,.theme-sample,.theme-swatches label {display:flex;align-items:center;gap:10px}
+    .theme-head,.theme-foot {padding:13px 20px;justify-content:space-between;flex:none}
+    .theme-head {border-bottom:1px solid #fff2}
+    .theme-head h2 {font-size:23px;margin:0;letter-spacing:-.03em}
+    .theme-head .theme-close {height:40px;width:40px;font-size:26px}
+    .theme-body {padding:18px 22px 6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+    .theme-palettes {flex-wrap:wrap;gap:7px}
+    .theme-palettes button {background:#ffffff09;border:1px solid #fff2;border-radius:3px;padding:8px 11px;gap:7px}
+    .theme-palettes button:before {content:"";width:10px;height:10px;background:var(--preset);border-radius:2px;box-shadow:0 0 6px color-mix(in srgb,var(--preset) 25%,transparent)}
+    .theme-palettes [aria-pressed=true] {border-color:var(--preset);box-shadow:inset 0 -2px var(--preset)}
+    .theme-palettes [aria-pressed=true]:before {clip-path:polygon(0 51%,16% 35%,40% 56%,85% 6%,100% 22%,41% 93%)}
+    .theme-palettes button:hover,.theme-swatches label:hover {background:#fff1}
+    .theme-sample {padding:15px 13px;margin:16px 0;flex-wrap:wrap;border-left:2px solid var(--look-line);border-radius:3px;background:radial-gradient(ellipse at 0 0,var(--look-glow),transparent 85%),var(--look-bg);color:var(--look-title)}
+    .theme-sample strong {font-size:21px;letter-spacing:-.025em}
+    .theme-sample span {color:var(--look-score)}
+    .theme-sample small {color:var(--look-muted)}
+    .theme-sample b {margin-left:auto;background:var(--look-accent);color:var(--look-on);padding:7px 13px;border-radius:3px}
+    .theme-swatches {display:grid;grid-template-columns:1fr 1fr;gap:2px 18px}
+    .theme-swatches label {border-bottom:1px solid #fff1;min-width:0;cursor:pointer;min-height:42px;font-size:14px;overflow-wrap:anywhere}
+    .theme-editor .theme-swatches input[type=color] {appearance:none;flex:none;width:36px;height:32px;padding:2px;border:1px solid #fff3;background:none;cursor:pointer;border-radius:3px}
+    .theme-editor input::-webkit-color-swatch-wrapper {padding:0}
+    .theme-editor input::-webkit-color-swatch {border:none}
+    .theme-label {display:block;margin:17px 0 7px;font-weight:600}
+    #theme-font {display:block;color:#fff;background:#0e0c0a;border:1px solid #fff3;width:100%;padding:10px;font:inherit;border-radius:3px}
+    .theme-body>small {display:block;margin-top:7px;line-height:1.4;color:#d8c7ba}
+    .theme-foot {border-top:1px solid #fff2}
+    .theme-foot button {min-height:41px;font-weight:600}
+    .theme-apply {background:var(--look-accent);color:var(--look-on);border-radius:3px;padding:9px 26px}
+    .theme-status {color:#ffd099;font-size:14px;margin:7px 0}
+    @media(max-width:500px){.theme-body,.theme-head,.theme-foot {padding:11px 13px}.theme-swatches {gap:0 8px}.theme-swatches label {font-size:13px;gap:6px}.theme-sample small {display:none}.theme-palettes button {font-size:13px;padding:7px 6px}.theme-sample {gap:6px}.theme-sample b {padding:6px}}
+    /* Roles are independent. Keep poster art, status semantics and editor controls readable. */
+    #app[data-font],#app[data-font] * {font-family:var(--look-font)!important}
+    #app:is([data-look~=bg],[data-look~=glow]) .ambient {background:radial-gradient(ellipse at 8% 12%,var(--look-glow),transparent 46%),radial-gradient(ellipse at 92% 86%,var(--look-glow),transparent 44%),var(--look-bg)}
+    #app[data-look~=bg]:not(.preview-only) {background:var(--look-bg)}
+    #app[data-look~=panel] :is(.panel,.portal-prefs,.portal-search,.quick-view,.read-poll,.writing-window,.list-editor,.show-player,.portal-nav.open,.toast,.tools,nav,.search,.show-episode,.read-review,.read-board) {background:var(--look-panel)}
+    #app[data-look~=field] :is(input,textarea,select,.finder-line):not(.theme-editor *) {background-color:var(--look-field)}
+    #app[data-look~=text],#app[data-look~=text] :is(p,li,.read-copy,.show-copy,.read-post,.read-review,.panel,label,.tab,input,textarea,select,.profile-page,.profile-head,.quick-view,.quick-match,.writing-window,.list-editor):not(.theme-editor *) {color:var(--look-text)}
+    #app[data-look~=title] :is(h1,h2,h3,.shelf-link b,.quick-title,.cinename,.spot-title,.read-title,.portal-brand,.quick-match b):not(.theme-editor *) {color:var(--look-title)}
+    #app[data-look~=muted] :is(small,.finder-counts,.finder-status,.read-meta,.show-stats,.spot-facts,.cinemeta,.quick-studio,.sub,.profile-description):not(.theme-editor *) {color:var(--look-muted)}
+    #app[data-look~=line] :is(header,.panel,.portal-prefs,.portal-search,.quick-view,.read-poll,.read-post,.read-review,.finder-line,select,input,.theme-open,.tab,.home-rail,.show-episode,.catalog-links):not(.theme-editor *) {border-color:var(--look-line)}
+    #app[data-look~=accent] :is(.warm,.quick-edit,.post-primary,.read-tools .write-review,.tab[aria-pressed=true],.tools button[aria-expanded=true],.pref-sizes button[aria-pressed=true],.profile-tabs [aria-pressed=true],.spot-sources [aria-pressed=true],.edit-save) {background:var(--look-accent)!important;color:var(--look-on)!important}
+    #app[data-look~=accent] :is(.portal-brand svg,#owner svg,.finder-line svg,.chosen) {color:var(--look-accent)}
+    #app[data-look~=accent] :is(.finder-line:focus-within,select.chosen) {border-color:var(--look-accent)}
+    #app[data-look~=accent] :is(input,select) {accent-color:var(--look-accent)}
+    #app[data-look~=accent] .quick-view:before {background:linear-gradient(90deg,var(--look-accent),transparent)}
+    #app[data-look~=link] :is(.profile-all,.finder-jump,.finder-retry,.finder-reset,.quick-shortcuts,.quick-more,.read-side a,.show-nav .write-review,.read-copy a,.portal-nav a,.post-login,.poll-results,.poll-back,#find-anime,.read-number,.shelf-link:hover b) {color:var(--look-link)}
+    #app[data-look~=link] :focus-visible {outline-color:var(--look-link)}
+    #app[data-look~=score] :is(.rating-tag,.rating svg,.rating strong,.orbit,.quick-top strong,.show-stats strong,.quick-match small,.cinemeta svg,.rating,.quick-view .rating-tag) {color:var(--look-score)!important}
+    #app[data-look~=heart] :is(.quick-heart,.like,.show-icon,.spot-heart)[aria-pressed=true] svg {color:var(--look-heart)!important;fill:var(--look-heart)!important}
+    #app[data-look~=heart] :is(.is-favorite,.saved-show) .cover-face {box-shadow:0 0 0 2px var(--look-heart)}
+    #app[data-look~=heart] .is-favorite .quick-open:before {color:var(--look-heart)}
+    #app[data-look~=progress] :is(.fill,.rail-progress,.poll-meter i) {background:var(--look-progress)}
+    #app[data-look~=accent] .portal-tools button[aria-expanded=true] {color:var(--look-accent);background:color-mix(in srgb,var(--look-accent) 16%,transparent)}
+    #app[data-look~=accent] .shelf-link:is(:hover,:focus-visible) .cover-face:after {border-color:var(--look-accent)}
+    #app[data-look~=progress] .quick-progress:after {background:var(--look-progress);box-shadow:0 0 8px var(--look-progress)}
+    #app[data-look~=runes] :is(.drift,.rune-field) {color:var(--look-runes)}
+
+
+    .quick-card .cover-face .rating-tag {right:auto;left:8px;top:8px}
+    @media(max-width:550px) {
+      .profile-head .portal-tools :is(#portal-find,#customize) {min-width:44px;height:44px}
+      .profile-head .portal-tools {gap:1px}
+      .profile-head #profile-native {padding-inline:6px}
     }
     .quick-card {position:relative;min-width:0}
     .quick-card .quick-open {position:absolute;top:8px;right:8px;background:#140f0ccc;width:36px;height:33px;letter-spacing:2px;padding-left:2px;border:1px solid #ffffff4a;border-radius:4px;color:#fff;font-size:14px}

@@ -4,6 +4,22 @@
 
 **[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
+## Find a show by title, year or genre
+
+Press **/** in the gallery header and start typing. Matching posters appear as you type. Press **Enter** for the full [anime search](https://myanimelist.net/anime.php), or choose **Anime search & filters** to browse without a title. In an anime list, **/** still filters the list locally. Choose **Search MAL** there to carry the title into the catalog.
+
+![Fate search results with action and score filters](docs/search.jpg)
+
+Combine a genre, start year, minimum MAL score and format. **Show more** keeps your filters. The counter shows loaded matches, with **+** when another page is available. With no filters or title, search shows highly rated titles. A show can finish after the selected year. Missing dates may exclude it from year results. [See poster suggestions](docs/suggestions.jpg)
+
+## Make it yours
+
+Open **Customize → Theme studio**, or use the sliders on an anime list. Start with Ember, Tide, Sakura or Graphite. Pick separate colors for the background, glow, panels, fields, text, titles, details, borders, buttons, links, scores, favorites, progress and runes. Changes preview immediately. **Apply** saves them on this device. **Esc** discards the preview.
+
+![Theme studio with the Tide palette and Open Sans](docs/theme.jpg)
+
+Enter a Google Fonts family name in any letter case. The gallery matches names against a bundled list, so typing a font name stays local. **Apply** loads the selected family. Clear the field and apply to use the system font. Some fonts have limited character or weight support.
+
 ## Peek at a show wherever you find it
 
 Hover an anime poster on a list, a profile, the home page, [Season](https://myanimelist.net/anime/season), the charts or a related series. Try a cover in MAL search too. A single preview follows the active poster. Move away or press **Esc** to close it.
@@ -93,7 +109,7 @@ Open [MyAnimeList](https://myanimelist.net/) to browse seasonal anime, rankings,
 - Choose **Wide**, **Compact** or **Reel** in **Customize**. Drag the posters, choose a neighbor or use the arrow buttons. Pick a category to change the selection.
 - Move a section up or down, hide it, resize covers, or turn the floating runes and motion effects on or off. Discussions and the local favorites shelf start hidden. **Reset layout** restores the defaults for that page.
 - With a signed-in account, **What to watch tonight** uses your watchlist. Choose a show in progress, a series with one to three episodes left, a planned film, or a planned series of up to 13 episodes. Only groups with candidates appear. The die cycles through the pool before repeating. Genres you often rate 8 or higher get extra weight.
-- Press **/** to find titles in the current view. Submit to search MAL, or choose **MAL username** to open a profile. On small screens the menu beside the mask holds navigation shortcuts.
+- Press **/** to see matching posters. Submit to search MAL, or choose **MAL username** to open a profile. On small screens the menu beside the mask holds navigation shortcuts.
 
 ![Switch from the wide showcase to the poster reel, select a title and save it locally](docs/home.gif)
 
@@ -204,7 +220,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.4.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.5.0**.
 
 ### Automatic updates from GitHub
 
@@ -257,9 +273,9 @@ English is the default. Titles use the English name when available, with the ori
 
 ## Privacy and compatibility
 
-The gallery runs on the MAL homepage, profile roots, anime lists, anime titles, seasons, top anime, characters, supported voice actor pages, forums and anime reviews. On other MAL paths, including anime search, the script can attach a preview to recognizable anime image links while leaving the original layout in place. It skips login and account forms. It loads images from MAL’s CDN. The toolbar shortcut opens a dedicated MAL URL and follows the account link in the site header. No cookie permission is needed.
+The gallery runs on the MAL homepage, profile roots, anime lists, anime titles, seasons, top anime, characters, supported voice actor pages, forums and anime reviews. On other MAL paths, the script can attach a preview to recognizable anime image links while leaving the original layout in place. It skips login and account forms. It loads images from MAL’s CDN. The toolbar shortcut opens a dedicated MAL URL and follows the account link in the site header. No cookie permission is needed.
 
-The gallery reads MAL’s existing page and uses structured metadata when available. It requests the additional cast, episode or video page only when you ask. Playing a trailer embeds YouTube’s privacy-enhanced player, which connects to YouTube. No player is loaded before that. The gallery may keep a scroll position and numeric filter indexes in the current history entry. It does not save the typed filter there.
+The gallery reads MAL’s existing page and uses structured metadata when available. It requests the additional cast, episode or video page only when you ask. Playing a trailer embeds YouTube’s privacy-enhanced player, which connects to YouTube. No player is loaded before that. The gallery may keep a scroll position and numeric filter indexes in the current history entry. Local list filters are not written there. Anime suggestions send the title to MAL as you type. Full searches send the query and filters to MAL and put them in the page URL. Choosing a Google font requests its stylesheet and font files from Google Fonts on application and future gallery visits. No gallery font requests go to Google while using the system font. See [Google Fonts privacy](https://developers.google.com/fonts/faq/privacy).
 
 Unexpected pages, unsupported subpages, login screens and forms stay in the original layout. Some sections may be unavailable if MAL changes its markup. Use **Original page** for full biographies, advanced edits, moderation and other site features.
 
@@ -275,6 +291,6 @@ When you confirm a list edit, the gallery sends the anime ID, status, watched ep
 
 ## Development
 
-The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs`, `node test/anime.cjs`, `node test/community.cjs`, `node test/writing.cjs`, `node test/discovery.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
+The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs`, `node test/anime.cjs`, `node test/community.cjs`, `node test/writing.cjs`, `node test/discovery.cjs` and `node test/search.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
 
 MAL Poster Gallery is an independent project unaffiliated with MyAnimeList.
