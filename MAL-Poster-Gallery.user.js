@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.2.0
+// @version      3.2.1
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -349,7 +349,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.2.0</small>
+          <small id="version">MAL Poster Gallery · 3.2.1</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -1829,7 +1829,7 @@
   function pointerLight(e,enter=false) {
     if (release && (state.focus || active?.contains(release.face))) return;
     if (drag?.preview || dial?.moving || (ritual && (state.focus || active?.contains(ritual.face)))) return;
-    if (e.pointerType!=='mouse' || app.classList.contains('still')) return;
+    if (e.pointerType!=='mouse' || app.classList.contains('still') || grid.classList.contains('classic-list')) return;
     if (state.focus ? !e.target.closest('.slide[data-distance="0"]') : !active) return;
     mouseX=e.clientX; mouseY=e.clientY;
     if (enter && !frame) tilt();
@@ -1885,7 +1885,7 @@
   function classicSummary(row) {
     const body=make('div','classic-data'),name=link(row,'classic-name');
     const sub=[row.type,row.year,...row.genres].filter(Boolean).join(' · ');
-    name.append(make('b','',row.title),make('small','',sub));
+    name.title=row.title;name.append(make('b','',row.title),make('small','',sub));
     const status=row.again?t('Rewatching','Tekrar izleniyor'):labels[row.status]||'';
     const progress=make('span','classic-progress',row.watched+' / '+(row.episodes||'?'));
     const meter=make('span','classic-meter'),fill=make('i','');
@@ -1896,10 +1896,20 @@
     body.append(name,make('span','classic-state s'+row.status,status),progress,score,mal);
     return body;
   }
-  let posterMode=false;
+  let posterMode=setting('classicView')!=='rows';
   const classicHead=make('div','classic-head');
   if (match) {
-    const toggle=action('',()=>{posterMode=!posterMode;syncClassic();scroller.scrollTop=0;fillViewport();},'classic-toggle');
+    const toggle=action('',()=>{
+      const edge=classicHead.getBoundingClientRect().bottom;
+      const first=[...grid.children].find(card=>card.getBoundingClientRect().bottom>edge);
+      const atTop=scroller.scrollTop===0;
+      hideActive();endSummon();endRelease();
+      posterMode=!posterMode;
+      saveSetting('classicView',posterMode?'posters':'rows');
+      syncClassic();
+      if (!atTop && first) scroller.scrollTop+=first.getBoundingClientRect().top-classicHead.getBoundingClientRect().bottom-6;
+      fillViewport();
+    },'classic-toggle');
     const columns=make('div','classic-columns');
     const sortBy=(key,title)=>{
       const button=action(title,()=>setSort(key));
@@ -1917,13 +1927,14 @@
     const rows=visible&&!posterMode;
     classicHead.hidden=!visible||grid.hidden;
     grid.classList.toggle('classic-list',rows);
+    grid.classList.toggle('classic-posters',visible&&posterMode);
+    classicHead.classList.toggle('poster-sort',visible&&posterMode);
     if (!visible) return;
-    classicHead.firstChild.hidden=!rows;
     classicHead.lastChild.textContent=rows?t('Posters','Afişler'):t('List view','Liste görünümü');
     for (const button of classicHead.querySelectorAll('[data-order]')) {
       button.setAttribute('aria-pressed',String(state.sort===button.dataset.order));
     }
-    if (rows) for (const card of grid.children) {
+    for (const card of grid.children) {
       if (!card.querySelector('.classic-data')) card.append(classicSummary(shown[Number(card.dataset.index)]));
     }
   }
@@ -1996,7 +2007,7 @@
       const row=shown[limit];
       const card=reuse?.get(row.id) || makeCard(row,limit);
       if (reuse?.has(row.id) && favorites.has(row.id)) rimObserver.observe(card.querySelector('.frame'));
-      if (grid.classList.contains('classic-list')&&!card.querySelector('.classic-data')) card.append(classicSummary(row));
+      if (!classicHead.hidden&&!card.querySelector('.classic-data')) card.append(classicSummary(row));
       card.dataset.index=limit;
       frag.append(card);
     }
@@ -3938,7 +3949,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 3.2.0'));
+    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 3.2.1'));
     return {apply,hidden};
   }
 
@@ -5799,8 +5810,8 @@
         {scene:'manga',air:'ink',cut:'panel',hover:'ink',rim:'dashed',summon:'scan',finish:'silver',heading:'narrow',body:'modern',badge:'stamp',radius:0,border:4,gap:12,size:176,weight:900,buttons:'square',depth:0,count:12,high:'#ffffff',low:'#c5c5c5'});
       add('Deep Ocean','A Lull in the Sea','Teal','04171f 075866 063342 042130 e5ffff bdfaff 9acdda 39a7b8 4ae7d0 89fbff f5eaa9 fcaa84 50f4d5 96fffa',
         {scene:'ocean',air:'bubbles',cut:'porthole',hover:'reflection',rim:'double',summon:'bloom',heading:'round',radius:19,border:2,gap:27,size:215,panels:72,frost:10,weight:600,depth:25,travel:95,count:27,speed:77,high:'#87ffee'});
-      add('MAL Classic',t('Classic list layout','Klasik liste düzeni'),'Blue','e9edf5 f7f9fc ffffff ffffff 202738 16284b 50627d c4d0e5 2e51a2 244d9c 214386 c52b56 438444 6381b5',
-        {scene:'nostalgia',air:'off',hover:'off',summon:'off',rim:'line',heading:'modern',body:'modern',radius:0,gap:12,size:142,depth:0,panels:100,buttons:'square',high:'#225291',low:'#344b70'});
+      add('MAL Classic',t('Poster gallery','Afiş galerisi'),'Blue','e9edf5 f7f9fc ffffff ffffff 202738 16284b 50627d c4d0e5 2e51a2 244d9c 214386 c52b56 438444 6381b5',
+        {scene:'nostalgia',air:'off',hover:'glass',summon:'ritual',rim:'gilded',heading:'modern',body:'modern',radius:2,gap:18,size:244,depth:7,panels:100,buttons:'square',high:'#225291',low:'#344b70'});
       return items;
     }
     // Original scenery shared by the thumbnails and the full viewport.
@@ -6053,6 +6064,12 @@
     }
 
     const savedStyle=validStyle(stored?.style)?Object.fromEntries(Object.keys(standard).map(k=>[k,stored.style[k]])):{...standard};
+    // Upgrade only the exact built-in 3.2.0 preset in memory. Leave remixes and imported codes intact.
+    if (savedStyle.scene==='nostalgia' && !stored.classicVersion && !loadedFont && savedStyle.size===142) {
+      const preset=originals().find(row=>row.id==='nostalgia').theme;
+      const legacy={...preset.style,hover:'off',summon:'off',rim:'line',radius:0,gap:12,size:142,depth:0};
+      if (pack(colors,'',savedStyle)===pack(preset.values,'',legacy)) Object.assign(savedStyle,preset.style);
+    }
     renderStyle(savedStyle);
     const initialHeading=savedStyle.titleFont;
     if(initialHeading) loadFont(initialHeading,activeTitle).then(link=>{
@@ -6218,7 +6235,7 @@
           if(previous!==pack(draft,name,style)) saveSetting('previousTheme',previous);
           setHeading(style.titleFont,heading);Object.assign(savedStyle,style);
           setFont(name,link);savedFont=name;Object.assign(colors,draft);
-          const ok=saveSetting(key,JSON.stringify({colors,font:name,style}));
+          const ok=saveSetting(key,JSON.stringify({colors,font:name,style,classicVersion:style.scene==='nostalgia'?2:undefined}));
           dlg.close();
           if (!ok) message(t('Theme saved for this page only.','Tema yalnız bu sayfaya uygulandı.'));
         } catch {link?.remove();heading?.remove();status.textContent=t('Could not load font. Try a different name.','Font yüklenemedi. Başka bir ad dene.');}
@@ -8943,7 +8960,10 @@
       & .profile-figures strong {font-size:20px}
       & .profile-figures {margin:5px 0}
       & .collection-strip,& .home-strip {padding-block:9px;gap:10px;scrollbar-color:#9cabca transparent}
-      & .profile-cover {flex:0 0 106px}
+      & .profile-cover {flex:0 0 var(--cover-size,clamp(134px,14vw,174px))}
+      & .home-strip .shelf-link {flex-basis:var(--cover-size,clamp(142px,16vw,202px))}
+      &.profile-view {--page:1160px}
+      &:not(.profile-view) {--page:1220px}
       & #scroll :is(.note,.member-since,.read-tools,.read-filter,.catalog-filter,.finder-counts,.show-alias,.show-genres,.match-note,.spot-index,.spot-facts,.status-line,.read-empty,.read-search,.read-meta,.read-replies,.compare-note,.shared,.cinemeta,.community,.profile-description,.recent-link,.watching) {color:var(--look-muted);font-size:13px}
       & :is(.note button,.search button,.show-genres,.match-note,.match-title,.note a,.cinename,.quick-top,.quick-heart,.quick-progress,.quick-note,.quick-more) {color:var(--look-link)}
       & #scroll .section-head {padding:4px 8px;border-bottom:1px solid var(--rule);background:var(--wash);gap:6px 15px}
@@ -9001,6 +9021,31 @@
       & .theme-editor {color-scheme:dark}
       & .quick-view {--accent:var(--blue)}
       & .quick-view :is(.quick-links,.quick-info,.quick-top,.quick-more) {color:var(--look-link)}
+      & .classic-head.poster-sort .classic-columns {display:flex;margin:0;gap:16px}
+      & .poster-sort .classic-columns span {display:none}
+      & .classic-head .classic-toggle {gap:5px;font-size:13px;background:var(--blue);color:var(--look-on);min-height:25px;padding-inline:8px}
+      & .classic-posters {padding:16px;gap:var(--ws-gap)}
+      & .classic-posters .tile {scroll-margin-top:45px}
+      & .classic-posters .classic-data {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;margin:10px 0 0;font-size:12px;font-variant-numeric:tabular-nums}
+      & .classic-posters .classic-name {grid-column:1/-1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+      & .classic-posters :is(.classic-name small,.classic-state,.classic-score) {display:none}
+      & .classic-posters .classic-progress {display:flex;align-items:center;gap:8px;white-space:nowrap;color:var(--look-muted)}
+      & .classic-posters .classic-meter {width:auto;flex:1;margin:0}
+      & .classic-posters .classic-mal {color:var(--look-score);font-weight:700}
+      & .classic-posters .classic-mal::before {content:'★ '}
+      & .classic-posters .active .frame {transform:scale(1.025);box-shadow:0 4px 14px #14295644}
+      & .grid:not(.classic-list) .info {--look-progress:#76d696;--look-title:white;color:#fff}
+      & .grid:not(.classic-list) .info :is(.meta,.genres,.eng,.episodes,.personal) {color:#e1eafe}
+      @media(min-width:800px) {
+        &.large .grid:not(.classic-list) {grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--ws-size) * 1.32)),1fr))}
+        & .profile-page .catalog-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,min(var(--ws-size),196px)),1fr))}
+      }
+      @media(max-width:610px) {
+        & .classic-posters {padding:9px;gap:13px 10px}
+        & .classic-head.poster-sort .classic-columns {gap:9px}
+        & .classic-posters .classic-data {gap:3px;font-size:11px}
+        & .classic-posters .classic-name b {font-size:13px}
+      }
       & .classic-head {position:sticky;top:0;z-index:6}
       & .classic-list .tile {scroll-margin-top:36px}
       & .classic-state {display:flex;align-items:center;gap:6px;justify-content:center}
@@ -9012,7 +9057,7 @@
       & .classic-state.s6:before {background:#89929d}
       & .show-hero {padding:9px 0 14px;gap:10px 16px}
       @media(min-width:861px) {
-        & .show-hero {grid-template-columns:184px minmax(0,1fr) 260px}
+        & .show-hero {grid-template-columns:218px minmax(0,1fr) 260px}
       }
       & .show-nav {background:var(--wash);border-block:1px solid var(--rule);padding:0 9px;gap:3px 16px}
       & .show-nav :is(button,a) {font-size:12px}

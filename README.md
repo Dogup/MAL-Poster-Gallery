@@ -16,14 +16,15 @@ Combine a genre, start year, minimum MAL score and format. **Show more** keeps y
 
 Prefer the old blue and white layout? Open **Customize → Theme Workshop → MAL Classic → Apply**. On a list, open the sliders first. Your current theme stays in place until you apply a new one.
 
-![MAL Classic with compact rows and sample scores](docs/classic.jpg)
+![MAL Classic with large posters and sample progress](docs/classic-posters.jpg)
 
-- Read watch status, episode progress, the list owner’s score and the MAL average on one line. A dash means there’s no score.
-- Select **Anime title**, **Score** or **MAL** to sort. Choose **Posters** for large covers and **List view** to switch back. Arrow keys move one row at a time.
-- Profiles, search, anime pages, the homepage and forums use compact navigation and section headings. Quick previews, favorites, comparisons and the focus dial are still available.
+- Large posters are the default. See episode progress and the MAL average below each cover. Hover for details, linger for the glass effect or add a favorite to see the gold frame. Motion settings still apply.
+- Choose **List view** for [compact rows](docs/classic.jpg) with both scores side by side. **Posters** brings the covers back. Your browser remembers this choice.
+- Select **Anime title**, **Score** (list owner) or **MAL** (community) to sort in either view. A dash means there’s no score.
+- Profiles, search, anime pages, the homepage and forums keep classic navigation and section headings. Quick previews, favorites, comparisons and the focus dial are still available.
 - Share a Classic code with someone using version 3.2 or later. Older themes and codes still work.
 
-[See an anime page in MAL Classic](docs/classic-anime.jpg)
+[Preview a card](docs/classic-hover.jpg) · [See an anime page](docs/classic-anime.jpg)
 
 ## Theme Workshop
 
@@ -269,7 +270,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.2.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.2.1**.
 
 ### Automatic updates from GitHub
 
