@@ -13,6 +13,17 @@ const first=Array.from({length:300},(_,i)=>row(i+1));
 const markup=rows=>'<body data-owner-name="test_user" data-work="anime"><table class="list-table" data-items="'+
   JSON.stringify(rows).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')+'"></table></body>';
 async function run(){
+  const fs=require('node:fs'),path=require('node:path');
+  const filename='MAL-Poster-Gallery';
+  const version=JSON.parse(fs.readFileSync(path.join(ext,'manifest.json'),'utf8')).version;
+  const header=fs.readFileSync(path.join(ext,filename+'.meta.js'),'utf8');
+  const gallery=fs.readFileSync(path.join(ext,filename+'.user.js'),'utf8');
+  assert(gallery.startsWith(header) && header.trim().endsWith('// ==/UserScript=='));
+  assert.equal(header.match(/@version\s+(\S+)/)[1],version);
+  for (const [key,kind] of [['updateURL','meta'],['downloadURL','user']]) {
+    const url=header.split('@'+key)[1].split('\n')[0].trim();
+    assert.equal(url,'https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/'+filename+'.'+kind+'.js');
+  }
   const browser=await chromium.launchPersistentContext('',{executablePath:process.env.CHROME_PATH,
     channel:'chromium',headless:true,hasTouch:true,viewport:{width:1280,height:800},
     args:['--disable-extensions-except='+ext,'--load-extension='+ext]});
@@ -23,6 +34,7 @@ async function run(){
     let html=markup(first), api=offset=>({json:offset===0?first:[row(301)]});
     await p.route('**/*',async r=>{
       const u=new URL(r.request().url());
+      if(u.hostname==='cdn.myanimelist.net') return r.fulfill({contentType:'image/png',body:fs.readFileSync(path.join(ext,'icons/mask-128.png'))});
       if (u.pathname.endsWith('/load.json')) {
         const offset=Number(u.searchParams.get('offset'));
         calls.push(offset);
@@ -140,7 +152,7 @@ async function run(){
     console.log('OK · toolbar account and signed-out login');
 
     await p.setViewportSize({width:1280,height:800});
-    html=markup([{...row(31),anime_title_eng:'',score:9,anime_total_members:12345,anime_title:'Demo One',tags:'never saved'},row(32)]);
+    html=markup([{...row(31),anime_image_path:'https://cdn.myanimelist.net/images/anime/1/31.jpg',anime_title_eng:'',score:9,anime_total_members:12345,anime_title:'Demo One',tags:'never saved'},row(32)]);
     await p.goto(base);await count(2);
     const card=loc('.poster').first();
     await p.emulateMedia({reducedMotion:'no-preference'});
@@ -151,14 +163,34 @@ async function run(){
     await p.mouse.move(pos.x+pos.width/2+12,pos.y+pos.height/2+5);
     await p.waitForFunction(()=>document.querySelector('#anime-sahne').shadowRoot.querySelectorAll('.rune')[2].style.transform.includes('translate3d'));
     assert(await loc('.rune').count()<=80);
+    const extraCovers=[];
+    p.on('request',r=>{if(r.url().includes('cdn.myanimelist.net')) extraCovers.push(r.url())});
     await card.hover({position:{x:60,y:80}});
     await loc('.active .sheen').waitFor();
+    assert.equal(await loc('.active .fill').evaluate(el=>getComputedStyle(el).animationName),'catchUp');
+    assert.equal(await loc('.active .fill').evaluate(el=>el.style.width),'100%');
+    await loc('.active .strain').waitFor();
+    await card.hover({position:{x:138,y:102}});
+    assert.equal(await loc('.glass').count(),0);
+    await loc('.active .broken .fracture').waitFor();
+    const mark=await loc('.glass').evaluate(el=>el.style.cssText);
+    await card.hover({position:{x:105,y:165}});
+    assert.equal(await loc('.glass').evaluate(el=>el.style.cssText),mark);
+    await loc('.pane').first().waitFor();
+    assert.equal(await loc('.pane canvas').count(),10);
+    await loc('.glass').waitFor({state:'detached'});
+    await card.hover({position:{x:75,y:93}});
+    await p.waitForTimeout(1530);
+    assert.equal(await loc('.glass,.pieces').count(),0);
+    assert.deepEqual(extraCovers,[]);
     const transform=()=>loc('.active .frame').evaluate(el=>el.style.transform);
     const angle=await transform();
     assert.match(angle,/perspective/);
     await card.hover({position:{x:160,y:100}});
     await p.waitForFunction(old=>document.getElementById('anime-sahne').shadowRoot.querySelector('.active .frame').style.transform!==old,angle);
     await loc('.poster').nth(1).hover();
+    assert.equal(await loc('.glass').count(),0);
+    assert.equal(await loc('.active .fill').isVisible(),false);
     assert.equal(await loc('.halo').count()<=1,true);
     assert.equal(await loc('.sheen').count(),1);
     assert.deepEqual(await ambient(),initialSky);
@@ -166,15 +198,25 @@ async function run(){
     await click('#mode');
     await loc('.slide[data-distance="0"]').hover();
     await loc('.slide .sheen').waitFor();
+    await loc('.slide .broken').waitFor();
+    await p.keyboard.press('ArrowRight');
+    assert.equal(await loc('.glass').count(),0);
     await click('#mode');
     await p.emulateMedia({reducedMotion:'reduce'});
     await loc('.sheen').waitFor({state:'detached'});
     await card.hover();assert.equal(await transform(),'');
+    assert.equal(await loc('.active .fill').evaluate(el=>getComputedStyle(el).animationName),'none');
     await loc('#motion-tip').waitFor();
     assert.equal(await loc('.rune').count(),0);
     await click('#enable-motion');
     await card.hover();await loc('.active .sheen').waitFor();
     assert.match(await transform(),/rotateY/);
+    await click('#options');await loc('#glass').uncheck();await click('#options');
+    await card.hover();await p.waitForTimeout(1450);
+    assert.equal(await loc('.glass').count(),0);
+    assert.equal(await loc('.sheen').count(),1);
+    await click('#options');await loc('#glass').check();await click('#options');
+    console.log('OK · update metadata, stationary fracture, exit, focus, bar, motion settings');
     await loc('.rune').first().waitFor();
     await p.reload();await count(2);
     await card.hover();await loc('.active .sheen').waitFor();

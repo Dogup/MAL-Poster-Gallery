@@ -2,13 +2,13 @@
 
 **A browser extension that turns MyAnimeList anime lists into a wall of posters.** Open your own list or a friend’s, then hover over a cover to see their rating, the MAL average and how far they’ve watched.
 
-**[Download the extension](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip)** · [Install the userscript](https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js) · [Setup instructions](#installation) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
+**[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
-![Pointer moving over Aldnoah.Zero and Kaiju No. 8 to reveal ratings, watch progress and a moving reflection](docs/hover.gif)
+![Watch progress fills, then the cover cracks beneath the pointer, separates into shards and comes back together.](docs/hover.gif)
 
-Move your pointer across a poster to tilt it and catch the light. The background stays the same color as you move between shows. Small runes drift through the gaps and move out of the way of your pointer. [Full gallery preview (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.4.0/Hover-preview.mp4)
+Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.5.0/Hover-preview.mp4)
 
-**No motion?** If your system asks for reduced motion, select **Enable gallery effects** above the posters to opt in for this gallery. The sliders menu also lets you switch **Poster effects** and **Floating runes** on or off separately. The version number at the top of that menu should be **1.4.0**.
+**Prefer just the reflection?** Turn off **Glass shatter on hover** in the sliders menu. You can also turn off **Floating runes** separately. If your system requests reduced motion, choose **Enable gallery effects** to opt in for this gallery.
 
 ![Gallery of ten anime covers. Hovering over Aldnoah.Zero shows a MAL score of 7.38, the viewer’s 9/10 and progress of 8 out of 12 episodes.](docs/gallery.jpg)
 
@@ -48,29 +48,36 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-**Updating?** Save a favorites backup first if your current version supports it. On Chrome, extract the new ZIP over the same folder and click **Reload** on the extension. On Firefox, load the new ZIP as a temporary add-on. For a userscript, update the installed script. Refresh the MAL tab afterward. Reloading the extension alone keeps the existing files.
+Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.5.0**.
 
-Choose **one** method. After installing, open or refresh an anime list on [MyAnimeList](https://myanimelist.net/). If MAL asks for a cookie preference, complete that step first.
+### Automatic updates from GitHub
+
+1. If you use the ZIP, go to **Sort and filter → Favorites backup → Save file** before disabling the extension. Keep the file private.
+2. Install a userscript manager such as [Violentmonkey for Firefox](https://addons.mozilla.org/firefox/addon/violentmonkey/) or [Tampermonkey](https://www.tampermonkey.net/).
+3. **[Install MAL Poster Gallery](https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js)** and confirm in the manager. If the browser shows text, use the manager’s option to install from that URL.
+4. Leave automatic updates on. Your manager checks the version on GitHub and downloads new versions on its own schedule. To check now, use its update command. If you’re switching from the ZIP, refresh the list and choose **Restore file** to bring your favorites over.
+
+This version stores favorites in MAL site storage and has no toolbar shortcut. Clearing site data can erase them. Back up your shelf before you clear it.
+
+### Extension ZIP with profile shortcut
+
+The ZIP needs manual updates. Back up your favorites first. On Chrome, extract the new ZIP over the same folder and click **Reload** on the extension. On Firefox, load the new ZIP as a temporary add-on. Refresh the list afterward.
 
 **Your MAL profile** — Click the mask icon in your browser’s extensions menu or pin it to your toolbar. It opens your own MAL profile in a new tab, even when you’re browsing another person’s list. If you’re signed out, MAL asks you to sign in. This shortcut is available in the browser extension only.
 
-### Chrome and Chromium
+#### Chrome and Chromium
 
 1. [Download MAL-Poster-Gallery.zip](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) and extract it into a folder you’ll keep.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and select the folder containing `manifest.json`.
 
-### Firefox
+#### Firefox
 
 1. [Download the ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) and leave it zipped.
 2. Open `about:debugging#/runtime/this-firefox`.
 3. Click **Load Temporary Add-on** and choose the ZIP.
 
 This build is unsigned. Firefox removes the temporary installation when it restarts. Temporary extension data may be cleared when the add-on is removed. Save a favorites backup before you restart.
-
-### Userscript managers
-
-If you already use a userscript manager, [open the userscript](https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js) and review the installation prompt. If the browser shows plain text, copy it into a new script in your manager. This installation method has not been tested separately.
 
 ## Quick controls
 
@@ -83,7 +90,7 @@ If you already use a userscript manager, [open the userscript](https://raw.githu
 | Find similar anime on the current list | Press **S** on a cover or use **Find similar** in focus view or favorites. |
 | Filter by genre, format or episode count | Open the sliders in the top right. Remove individual filters above the results. |
 | Find shows you can finish soon | Choose **1–3 episodes left** for titles marked Watching or On hold with a known episode count. |
-| Enlarge covers or turn off tilt, reflections and edge glints | Use **Larger covers** or **Poster effects** in the sliders menu. Reduced motion turns both effects off by default. |
+| Enlarge covers or turn off tilt, reflections and edge glints | Use **Larger covers** or **Poster effects** in the sliders menu. Reduced motion disables animations by default. |
 | Switch between English and Turkish | Open **Language** in the sliders menu. Changing the language reloads the page. |
 | Edit or update your list | Click **MAL** to return to the original page. Refresh after editing. |
 | Close a panel or leave focus view | Press **Esc**. |
@@ -100,6 +107,6 @@ It never edits your list or grants access to private lists. Manga lists are outs
 
 ## Development
 
-The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`. Tests use synthetic lists in a temporary profile.
+The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
 
 MAL Poster Gallery is an independent project unaffiliated with MyAnimeList.
