@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Browse anime posters, save favorites and find similar shows on any MyAnimeList list you can view.
-// @version      1.3.0
+// @version      1.4.0
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
 // @supportURL   https://github.com/Dogup/MAL-Poster-Gallery/issues
 // @match        https://myanimelist.net/animelist/*
@@ -216,7 +216,7 @@
   root.innerHTML = `
     <style>${styles()}</style>
     <main id="app" aria-label="${t('Anime gallery','Anime galerisi')}">
-      <div class="ambient" aria-hidden="true"><div></div><div></div></div>
+      <div class="ambient" aria-hidden="true"><div id="sky"></div></div>
       <header>
         <div class="bar">
           <a id="owner" title="${t('MyAnimeList profile','MyAnimeList profili')}">${icon('logo')}<span><b></b><small class="count"></small></span></a>
@@ -237,6 +237,10 @@
           <span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
+          <small id="version">MAL Poster Gallery · 1.4.0</small>
+          <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
+          <label class="size">${t('Floating runes','Uçuşan rünler')}<input id="runes" type="checkbox"></label>
+          <small id="motion-info" hidden>${t('Your system prefers less motion. These switches only affect the gallery.','Sistemde hareket azaltma açık. Bu seçimler yalnızca galeriyi etkiler.')}</small>
           <label>${t('Sort by','Sıralama')}<select id="sort"><option value="saved" hidden>${t('Recently saved','Son kaydedilen')}</option><option value="score">${t('MAL score','MAL puanı')}</option><option value="popular">${t('Most popular','En popüler')}</option><option value="personal">${t('List owner’s score','Liste sahibinin puanı')}</option><option value="native">${t('List order','Liste sırası')}</option><option value="recent">${t('Recently updated','Son güncellenen')}</option><option value="year">${t('Newest releases','En yeni yapım')}</option><option value="name">${t('Title (A–Z)','Ada göre (A–Z)')}</option></select></label>
           <label>${t('Genre','Tür')}<select id="genre"></select></label>
           <label>Format<select id="type"></select></label>
@@ -248,7 +252,6 @@
             <option value="left">${t('1–3 episodes left','Son 1–3 bölüm')}</option>
           </select></label>
           <label class="size">${t('Larger covers','Daha büyük kapaklar')}<input id="large" type="checkbox"></label>
-          <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label>${t('Language (reloads page)','Dil (sayfayı yeniler)')}<select id="language"><option value="en">English</option><option value="tr">Türkçe</option></select></label>
           <small id="storage-error" role="alert" hidden>${t('Enable site storage to change language.','Dili değiştirmek için site depolamasına izin ver.')}</small>
           <button class="reset">${t('Reset settings','Ayarları sıfırla')}</button>
@@ -263,6 +266,11 @@
           </div>
         </section>
       </header>
+      <div id="motion-tip" hidden>
+        <span>${t('Reduced motion is on.','Hareket azaltma açık.')}</span>
+        <button id="enable-motion">${t('Enable gallery effects','Galeri efektlerini aç')}</button>
+        ${button('keep-still','close',t('Keep reduced motion','Hareketi azaltmaya devam et'))}
+      </div>
       <div class="note" role="status" hidden><span></span> <button id="retry">${t('Retry','Yeniden dene')}</button></div>
       <div class="toast" hidden><span role="status"></span><button id="undo" aria-keyshortcuts="U" title="${t('Undo (U)','Geri al (U)')}" hidden>${t('Undo','Geri al')}</button></div>
       <div id="related" hidden>
@@ -300,11 +308,13 @@
     <button id="resume" hidden>${icon('logo')} ${t('Back to gallery','Galeriye dön')}</button>`;
 
   const app=$('#app'), grid=$('.grid'), scroller=$('#scroll'), panel=$('#settings'), search=$('.search'), input=$('input[type=search]');
-  let active=null, limit=0, timer, scene='', layer=0, tap=null;
+  let active=null, limit=0, tap=null;
   const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
-  const effectsKey='mpg.posterEffects';
-  let effects=true;
-  try { effects=localStorage.getItem(effectsKey)!=='off'; } catch { /* Session only. */ }
+  const motionKeys={effects:'mpg.posterEffects',runes:'mpg.runes',notice:'mpg.motionNotice'};
+  const preferences={};
+  try {
+    for (const [name,key] of Object.entries(motionKeys)) preferences[name]=localStorage.getItem(key);
+  } catch { /* Session only. */ }
   const favorites=new Map();
   const stats=$('#stats');
   let featureIndex=0, toastTimer;
@@ -788,7 +798,6 @@
       const art=poster(shown[(featureIndex+(k===2?-1:k)+count)%count],true);
       stack.append(art);
     }
-    light(row);
   }
   function stepFeature(delta) {
     if (shown.length) {
@@ -851,19 +860,6 @@
     else img.hidden=true;
     return img;
   }
-  function light(row) {
-    clearTimeout(timer);
-    const url=row?.images[0] || '';
-    if (scene===url) return;
-    timer=setTimeout(()=>{
-      scene=url;
-      const layers=$('.ambient').children;
-      layer=1-layer;
-      layers[layer].style.backgroundImage=url?'url("'+url+'")':'none';
-      layers[layer].style.opacity=1;
-      layers[1-layer].style.opacity=0;
-    },95);
-  }
   function link(row,cls) {
     const a=make('a',cls);
     a.href=location.origin+row.url; a.target='_blank'; a.rel='noopener noreferrer';
@@ -895,8 +891,125 @@
     } else info.append(line,progress);
     return info;
   }
-  // One moving reflection and one small, blurred copy serve the entire wall.
-  // No canvas, pixel reads, per-card animation loops or work while the mouse is still.
+  // The sky is independent of every poster. Only the narrow lanes between
+  // covers and the two margins get glyphs. CSS handles their slow drift.
+  const sky=$('#sky');
+  const sigils=[
+    'M12 2v28M4 7l8 8 8-8M7 23l5-5 5 5',
+    'M5 26 18 6v19L5 8v18M12 2v5m0 18v5',
+    'M12 2v28M4 12l8-7 8 7-8 7zM8 25h8',
+    'M6 29V4l12 7-12 7 12 11M15 5l4 2',
+    'M5 5l14 22M19 5 5 27M12 2v9m0 10v9',
+    'M12 2 4 14l8 9 8-9zM5 30l7-7 7 7M12 9v7',
+    'M5 12 12 3l7 9M12 3v26M5 18l7-6 7 6',
+    'M16 3 6 12l12 7L7 29M12 2v28',
+    'M4 26 12 4l8 22-8-6zM4 16h16',
+    'M12 2v28M5 6v12l14-5v13M5 26l14-20'
+  ];
+  let skyFrame=0, skyKey='', motes=[], cursor=null, evadeTimer=0, evadeFrame=0;
+  const motionEnabled=name=>preferences[name]!=='off' && (!reduceMotion.matches || preferences[name]==='allow');
+  function scheduleSky() {
+    const visible=motionEnabled('runes') && !app.hidden && !document.hidden;
+    sky.hidden=!visible;
+    if (!visible) {
+      clearCursor();
+      if (skyFrame) cancelAnimationFrame(skyFrame);
+      skyFrame=0;
+      if (!motionEnabled('runes')) {
+        sky.replaceChildren();motes=[];skyKey='';
+      }
+    } else if (!skyFrame) skyFrame=requestAnimationFrame(layOutSky);
+  }
+  function layOutSky() {
+    skyFrame=0;
+    const width=sky.clientWidth, height=sky.clientHeight;
+    if (!width || !height) return;
+    const layout=getComputedStyle(grid);
+    const gridMode=!grid.hidden && grid.children.length;
+    const columns=gridMode?layout.gridTemplateColumns.split(' ').length:0;
+    const first=gridMode?grid.firstElementChild.getBoundingClientRect():null;
+    const gap=parseFloat(layout.columnGap);
+    const key=[width,height,columns,first?.left,first?.width,gap].join('/');
+    if (key===skyKey) return;
+    clearCursor();
+    skyKey=key;
+    const lanes=[];
+    const margin=first?first.left:width*.085;
+    const edge=Math.max(8,Math.min(margin*.5,width*.04));
+    lanes.push(edge,width-edge);
+    if (first) {
+      for (let c=1;c<columns;c++) lanes.push(first.left+(first.width+gap)*c-gap/2);
+    } else {
+      for (let c=1;c<(width<600?4:9);c++) lanes.push(width*c/(width<600?4:9));
+    }
+    const frag=document.createDocumentFragment();
+    motes=[];
+    for (const [lane,x] of lanes.entries()) {
+      const outer=lane<2;
+      const count=Math.max(2,Math.min(8,Math.round(height/(outer?148:225))));
+      for (let j=0;j<count;j++) {
+        const id=lane*17+j*7;
+        const size=Math.min(outer?margin*.49:columns?gap*.76:22,15+(id*11)%12);
+        const drift=make('div','drift');
+        const rune=make('div','rune');
+        const tint=['#a9c6ff','#ffd7ac','#b6a4ff','#87dcd9'][(lane+3*j)%4];
+        const duration=49+id*13%39;
+        const phase=(j+.26+(lane*.386+j*.071)%0.61)/count;
+        drift.style.cssText='left:'+x+'px;width:'+size+'px;--wind:'+(outer?4:2)+'px;--ink:'+tint+
+          ';--strength:'+(outer ? .62 : .42)+';animation-duration:'+duration+'s;animation-delay:'+(-phase*duration)+'s';
+        const seal=outer && j%2===0?'<path d="M0 13a13 13 0 0 1 19-8m5 14A13 13 0 0 1 5 27" opacity=".6" stroke-width=".9"/>':'';
+        rune.innerHTML='<svg viewBox="-2 -3 28 38" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+
+          seal+'<path d="'+sigils[id%sigils.length]+'"/></svg>';
+        drift.append(rune);
+        frag.append(drift);
+        motes.push({drift,rune,x,pushed:false});
+      }
+    }
+    sky.replaceChildren(frag);
+  }
+  function clearCursor() {
+    cursor=null;
+    if (evadeFrame) cancelAnimationFrame(evadeFrame);
+    clearTimeout(evadeTimer);evadeFrame=evadeTimer=0;
+    for (const mote of motes) if (mote.pushed) {
+      mote.rune.style.transform='';mote.pushed=false;
+    }
+  }
+  function repel() {
+    evadeFrame=0;
+    if (!cursor || sky.hidden) return;
+    const radius=138;
+    const changes=[];
+    for (const mote of motes) {
+      const dx=mote.x-cursor.x;
+      if (Math.abs(dx)>radius && !mote.pushed) continue;
+      const box=mote.drift.getBoundingClientRect();
+      const dy=box.top+box.height/2-cursor.y;
+      const dist=Math.hypot(dx,dy);
+      if (dist>=radius && !mote.pushed) continue;
+      const strength=Math.max(0,1-dist/radius);
+      const x=dx/Math.max(dist,1)*strength*39;
+      const y=(dy<0?-1:1)*strength*(25+Math.abs(dy)/Math.max(1,dist)*49);
+      changes.push([mote,strength?'translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0) rotate('+(x*.8).toFixed(1)+'deg)':'']);
+    }
+    for (const [mote,transform] of changes) {
+      mote.rune.style.transform=transform;mote.pushed=!!transform;
+    }
+    // A resting pointer still parts passing runes, without a JS animation loop.
+    evadeTimer=setTimeout(queueRepel,240);
+  }
+  function queueRepel() {
+    clearTimeout(evadeTimer);
+    if (!evadeFrame) evadeFrame=requestAnimationFrame(repel);
+  }
+  app.addEventListener('pointermove',e=>{
+    if (sky.hidden || e.pointerType!=='mouse') return;
+    cursor={x:e.clientX,y:e.clientY};queueRepel();
+  },{passive:true});
+  app.addEventListener('pointerleave',clearCursor);
+  window.addEventListener('blur',clearCursor);
+
+  // A single set of reflection layers follows the active cover.
   const sheen=make('div','sheen'), halo=make('div','halo'), glints=make('div','glints');
   for (const layer of [sheen,halo,glints]) layer.setAttribute('aria-hidden','true');
   glints.append(make('i',''),make('i',''),make('i',''));
@@ -909,30 +1022,45 @@
     sheen.remove();halo.remove();glints.remove();
   }
   function syncEffects() {
-    const enabled=effects && !reduceMotion.matches;
+    const enabled=motionEnabled('effects');
     app.classList.toggle('still',!enabled);
     $('#effects').checked=enabled;
-    $('#effects').disabled=reduceMotion.matches;
-    $('#effects').title=reduceMotion.matches?t('Reduced motion is on','Azaltılmış hareket açık'):'';
+    $('#runes').checked=motionEnabled('runes');
+    $('#motion-info').hidden=!reduceMotion.matches;
+    $('#motion-tip').hidden=!reduceMotion.matches || !!preferences.notice ||
+      preferences.effects==='off' || enabled || motionEnabled('runes');
     if (!enabled) stopShine();
+    scheduleSky();
   }
-  function pointerLight(e) {
-    if (e.pointerType!=='mouse' || !active || app.classList.contains('still')) return;
+  function setMotion(names,on) {
+    const value=on?(reduceMotion.matches?'allow':'on'):'off';
+    for (const name of names) preferences[name]=value;
+    if (reduceMotion.matches) preferences.notice='seen';
+    syncEffects();
+    try {
+      for (const name of names) localStorage.setItem(motionKeys[name],value);
+      if (preferences.notice) localStorage.setItem(motionKeys.notice,preferences.notice);
+    } catch { message(t('Saved for this page only','Yalnızca bu sayfa için geçerli')); }
+  }
+  function pointerLight(e,enter=false) {
+    if (e.pointerType!=='mouse' || app.classList.contains('still')) return;
+    if (state.focus ? !e.target.closest('.slide[data-distance="0"]') : !active) return;
     mouseX=e.clientX; mouseY=e.clientY;
-    if (!pointerFrame) pointerFrame=requestAnimationFrame(tilt);
+    if (enter && !frame) tilt();
+    else if (!pointerFrame) pointerFrame=requestAnimationFrame(tilt);
   }
   function tilt() {
     pointerFrame=0;
-    if (!active) return;
-    const rect=active.getBoundingClientRect();
+    const target=state.focus?$('.slide[data-distance="0"]'):active;
+    if (!target) return;
+    const rect=(state.focus?$('#reel'):target).getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     if (!frame) {
-      frame=active.querySelector('.frame');
+      frame=state.focus?target:target.querySelector('.frame');
       const image=frame.querySelector('.art');
-      if (!image.hidden && image.src) {
-        halo.style.backgroundImage='url("'+(image.currentSrc || image.src)+'")';
-        active.prepend(halo);
-        active.append(glints);
+      if (!state.focus && !image.hidden && image.src) {
+        target.prepend(halo);
+        target.append(glints);
       }
       frame.append(sheen);
     }
@@ -942,14 +1070,13 @@
     sheen.style.transform='translate3d('+(x*19).toFixed(1)+'%,'+(y*18).toFixed(1)+'%,0)';
   }
   grid.addEventListener('pointermove',pointerLight,{passive:true});
+  $('#reel').addEventListener('pointermove',pointerLight,{passive:true});
   function reveal(el,index) {
     if (active!==el) {
       hideActive();
       active=el;
       state.index=index;
-      const row=shown[index];
       el.classList.add('active');
-      light(row);
       el.querySelector('.info').scrollTop=0;
     }
   }
@@ -973,7 +1100,7 @@
     const hint=make('span','hint','i'); hint.setAttribute('aria-hidden','true');
     view.append(make('div','fallback',row.title),image,arrow,hint,info);
     a.append(view);
-    tile.onpointerenter=e=>{ if(e.pointerType==='mouse') {reveal(a,Number(tile.dataset.index));pointerLight(e);} };
+    tile.onpointerenter=e=>{ if(e.pointerType==='mouse') {reveal(a,Number(tile.dataset.index));pointerLight(e,true);} };
     tile.onpointerleave=e=>{ if(e.pointerType==='mouse' && active===a && !a.matches(':focus-visible')) hideActive(); };
     a.onfocus=()=>{ if(a.matches(':focus-visible')) reveal(a,Number(tile.dataset.index)); };
     tile.onfocusout=e=>{ if (active===a && !tile.contains(e.relatedTarget)) hideActive(); };
@@ -1044,13 +1171,14 @@
       $('#reel').replaceChildren();
       do { more(reuse); } while (!reset && limit<Math.min(previous,shown.length));
       scroller.scrollTop=y;
-      light(shown[state.saved?featureIndex:0]); requestAnimationFrame(fillViewport);
+      requestAnimationFrame(fillViewport);
     }
+    scheduleSky();
   }
   function showStage() {
     const row=shown[state.index];
     if (!row) return;
-    light(row);
+    stopShine();
     const reel=$('#reel');
     const focusPoster=reel.contains(root.activeElement);
     const keep=new Set();
@@ -1063,6 +1191,8 @@
       if (!card) {
         card=link(item,'slide');
         card.dataset.id=item.id;
+        card.onpointerenter=e=>pointerLight(e,true);
+        card.onpointerleave=()=>{if (frame===card || card.dataset.distance==='0') stopShine();};
         const image=poster(item);
         image.loading='eager';
         if (image.hidden) card.classList.add('missing');
@@ -1212,6 +1342,7 @@
       hideActive();
     }
     app.hidden=!open;
+    scheduleSky();
     if(open) { scroller.focus({preventScroll:true}); requestAnimationFrame(fillViewport); }
     else if (!blocked) $('#resume').focus({preventScroll:true});
   }
@@ -1219,11 +1350,11 @@
     requested=!nativeFirst;
     syncEffects();
     reduceMotion.addEventListener('change',syncEffects);
-    $('#effects').onchange=e=>{
-      effects=e.target.checked;syncEffects();
-      try { localStorage.setItem(effectsKey,effects?'on':'off'); }
-      catch { message(t('Saved for this page only','Yalnızca bu sayfa için geçerli')); }
-    };
+    for (const name of ['effects','runes']) $('#'+name).onchange=e=>setMotion([name],e.target.checked);
+    $('#enable-motion').onclick=()=>setMotion(['effects','runes'],true);
+    $('#keep-still').onclick=()=>setMotion([],false);
+    window.addEventListener('resize',scheduleSky);
+    document.addEventListener('visibilitychange',scheduleSky);
     for (const opt of $('#sort').options) {
       if (['native','personal','recent','match'].includes(opt.value)) continue;
       const copy=opt.cloneNode(true);copy.hidden=false;$('#shelf-sort').append(copy);
@@ -1329,10 +1460,37 @@
     .sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}
     #app,#resume {position:fixed;z-index:2147483647}
     #app {inset:0;isolation:isolate;background:#0b0c11;display:flex;flex-direction:column;overflow:hidden}
-    .ambient,.ambient div {position:absolute;inset:0;pointer-events:none}
-    .ambient {z-index:-1;overflow:hidden}
-    .ambient div {inset:35%;transform:scale(4.3);background-size:cover;background-position:50% 37%;filter:blur(20px) saturate(155%);opacity:0;transition:opacity .8s ease}
-    .ambient::after {content:"";position:absolute;inset:0;background:linear-gradient(115deg,#0b0b15c7,#0d0b177d 47%,#080910d4),linear-gradient(#0b091730,#0a0b13b8)}
+    .ambient,#sky {position:absolute;inset:0;pointer-events:none;overflow:hidden}
+    .ambient {z-index:-1;background:radial-gradient(ellipse at 8% 12%,#1d2847 0,transparent 46%),radial-gradient(ellipse at 92% 86%,#2c1d40,transparent 48%),#0b0d18}
+    .ambient:before,.ambient:after {content:"";position:absolute;width:72vh;height:72vh;border-radius:50%;border:1px solid #a0bfff23;box-shadow:0 0 0 5px #10102733,0 0 0 6px #a0bfff14,0 0 55px #667dff18}
+    .ambient:before {left:-38vh;top:-28vh}
+    .ambient:after {right:-42vh;bottom:-31vh;transform:scale(1.3);opacity:.63}
+    .drift {position:absolute;top:0;translate:-50% 0;color:var(--ink);animation:floatUp linear infinite}
+    .rune {transition:transform .47s var(--ease)}
+    .rune svg {width:100%;height:auto;filter:drop-shadow(0 0 4px currentColor)}
+    .rune:before,.rune:after {position:absolute;content:"";left:50%}
+    .rune:before {top:calc(100% + 7px);height:35px;width:1px;background:linear-gradient(currentColor,transparent);opacity:.48}
+    .rune:after {top:-9px;width:3px;height:3px;transform:rotate(45deg);background:currentColor;box-shadow:0 0 6px currentColor,-26px -20px 0 -1px,-36px -37px 0 -1px,36px 32px 0 -.5px,65px 73px 0 -1px}
+    @keyframes floatUp {
+      0% {transform:translate3d(0,calc(100vh + 48px),0) rotate(-9deg);opacity:0}
+      12% {opacity:var(--strength)}
+      31% {transform:translate3d(var(--wind),69vh,0) rotate(8deg);opacity:calc(var(--strength)*.66)}
+      65% {transform:translate3d(calc(-1 * var(--wind)),35vh,0) rotate(-7deg);opacity:var(--strength)}
+      88% {opacity:calc(var(--strength)*.85)}
+      100% {transform:translate3d(0,-70px,0) rotate(6deg);opacity:0}
+    }
+    #version {font-weight:650;color:#dbdeef;border-bottom:1px solid #ffffff1c;padding-bottom:11px}
+    #motion-info {color:#d2d6ed;line-height:1.5}
+    #motion-tip {display:flex;align-items:center;justify-content:center;gap:12px;padding:0 12px 9px;font-size:14px;color:#d8ddf5}
+    #motion-tip button {border-radius:4px;min-height:34px}
+    #enable-motion {background:#dfe6ff;color:#141729;padding:5px 11px;font-weight:600}
+    #enable-motion:hover {background:white}
+    #keep-still {width:34px}
+    @media(max-width:600px) {
+      #motion-tip {font-size:12px;gap:5px}
+      #motion-tip span {max-width:38%}
+      #enable-motion {padding:5px 7px;flex-shrink:1}
+    }
     header {position:relative;z-index:10;flex:none;padding:clamp(20px,2.1vw,40px) var(--gutter) clamp(18px,1.8vw,34px)}
     .bar,.tools,.tools button,nav,#owner,.search,.size,.step,.cinemeta,.rating,.episodes,#resume {display:flex;align-items:center}
     .bar {justify-content:space-between;gap:20px;max-width:2360px;margin:auto}
@@ -1379,19 +1537,18 @@
     .frame:after,.slide:after {content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff26;pointer-events:none}
     .active .frame {transform:scale(1.05);box-shadow:0 17px 42px #0008,0 0 0 1.5px #ffffffc9;transition-duration:.22s,.32s}
     .halo,.sheen,.sheen:after {position:absolute;pointer-events:none}
-    .halo {inset:29%;z-index:-1;background-size:cover;filter:blur(11px) saturate(200%) brightness(1.25);animation:bloom .88s var(--ease) both}
+    .halo {inset:29%;z-index:-1;background:linear-gradient(135deg,#ace6ff,#aa91ff 55%,#f9cdac);filter:blur(10px);animation:bloom .88s var(--ease) both}
     .glints {position:absolute;pointer-events:none;inset:-2.4%;z-index:4}
-    .glints i {position:absolute;background:#fff;clip-path:polygon(50% 0,59% 37%,100% 50%,59% 63%,50% 100%,41% 63%,0 50%,41% 37%);animation:twinkle .72s ease both}
-    .glints i:first-child {width:19px;height:22px;left:72%;top:-11px;animation-delay:.14s}
+    .glints i {position:absolute;background:#fff;clip-path:polygon(50% 0,59% 37%,100% 50%,59% 63%,50% 100%,41% 63%,0 50%,41% 37%);animation:twinkle 1.08s ease both}
+    .glints i:first-child {width:22px;height:25px;left:72%;top:-11px;animation-delay:.14s}
     .glints i:nth-child(2) {width:9px;height:11px;left:82%;top:-5px;animation-delay:.24s;background:#fff3d5}
     .glints i:last-child {width:13px;height:17px;left:-6px;bottom:19%;animation-delay:.32s;background:#d9f7ff}
     @keyframes twinkle {0%{opacity:0;transform:translateY(5px) scale(.1)}42%{opacity:.95;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-8px) scale(.3)}}
-    .sheen {inset:-50%;z-index:1;transition:transform .22s var(--ease);background:radial-gradient(ellipse 27% 25% at 50% 50%,#fff8de32,#d4eeff0c 57%,transparent),linear-gradient(117deg,transparent 42%,#aff0ff0f 47%,#ffffff21 49%,#ffd5bf10 52%,transparent 56%);animation:glow .32s ease-out both}
-    .sheen:after {content:"";inset:0;background:linear-gradient(118deg,transparent 42%,#e7fcff29 48%,#ffffff08 49%,#ffe9c619 50%,transparent 56%);animation:glance .86s var(--ease) both}
-    @keyframes bloom {0%{opacity:0;transform:scale(2.25)}55%{opacity:.82;transform:scale(2.85)}100%{opacity:.6;transform:scale(2.67)}}
+    .sheen {inset:-50%;z-index:1;transition:transform .22s var(--ease);background:radial-gradient(ellipse 27% 25% at 50% 50%,#fff8de48,#d4eeff16 57%,transparent),linear-gradient(117deg,transparent 42%,#aff0ff19 47%,#ffffff34 49%,#ffd5bf18 52%,transparent 56%);animation:glow .32s ease-out both}
+    .sheen:after {content:"";inset:0;background:linear-gradient(118deg,transparent 42%,#e7fcff29 48%,#ffffff08 49%,#ffe9c619 50%,transparent 56%);animation:glance 1.12s var(--ease) both}
+    @keyframes bloom {0%{opacity:0;transform:scale(2.25)}55%{opacity:.56;transform:scale(2.8)}100%{opacity:.32;transform:scale(2.65)}}
     @keyframes glow {from{opacity:0}to{opacity:1}}
     @keyframes glance {from{transform:translateX(-56%)}to{transform:translateX(56%)}}
-    .still .ambient div {transition:none}
     .still .active .frame {transform:none}
     .still .frame,.still .info {transition:none}
     .still .info {transform:none}
@@ -1438,7 +1595,6 @@
     .empty {color:#dddde9;text-align:center;padding-bottom:8vh}
     .empty svg {width:52px;height:52px}
     .empty h2 {margin:20px 0;font-size:25px}
-    .focus .ambient::after {background:linear-gradient(180deg,#09091499,#10111c4a 44%,#06060fee)}
     #reel {position:relative;width:min(37vh,31vw,540px);aspect-ratio:.707;perspective:1550px;transform-style:preserve-3d;touch-action:pan-y}
     .slide {position:absolute;inset:0;box-shadow:0 24px 50px #03030a59;z-index:calc(5 - var(--a));transform:translateX(calc(var(--d) * 79% + var(--sign) * 23%)) translateZ(calc(var(--a) * -135px)) rotateY(calc(var(--sign) * -26deg)) scale(calc(1 - var(--a) * .067));filter:brightness(calc(1 - var(--a) * .22));transition:transform .48s var(--ease),filter .4s}
     .slide[data-distance="0"] {box-shadow:0 20px 53px #0006,0 0 0 1.5px #ffffff75}
@@ -1692,8 +1848,8 @@
       .seed img.art {display:none}
     }
     @media(prefers-reduced-motion:reduce) {
-      *,*::after,*::before {transition:none!important;animation:none!important}
-      .active .frame {transform:none}
+      .slide,.art,.tools button,.tab,.info,.frame:before,.go {transition:none!important}
+      .still .active .frame {transform:none}
     }
     `;
   }

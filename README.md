@@ -4,11 +4,13 @@
 
 **[Download the extension](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip)** · [Install the userscript](https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js) · [Setup instructions](#installation) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
+![Pointer moving over Aldnoah.Zero and Kaiju No. 8 to reveal ratings, watch progress and a moving reflection](docs/hover.gif)
+
+Move your pointer across a poster to tilt it and catch the light. The background stays the same color as you move between shows. Small runes drift through the gaps and move out of the way of your pointer. [Full gallery preview (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.4.0/Hover-preview.mp4)
+
+**No motion?** If your system asks for reduced motion, select **Enable gallery effects** above the posters to opt in for this gallery. The sliders menu also lets you switch **Poster effects** and **Floating runes** on or off separately. The version number at the top of that menu should be **1.4.0**.
+
 ![Gallery of ten anime covers. Hovering over Aldnoah.Zero shows a MAL score of 7.38, the viewer’s 9/10 and progress of 8 out of 12 episodes.](docs/gallery.jpg)
-
-[Download the 7-second hover preview (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.3.0/Hover-preview.mp4)
-
-Move your pointer across a cover to tilt it and catch the light. Only the active poster responds. The effect settles when you stop moving and respects your system's reduced motion setting.
 
 Want to see which shows a friend liked more than the MAL average? Open **Sort and filter** and choose **List owner’s score**. Hover over a poster to compare the scores, or press **Tab** to browse with the keyboard. Click a cover to open its anime page in a new tab.
 
@@ -46,7 +48,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Updating an unpacked extension? Replace the contents of the same folder and click **Reload** on its entry in the browser. Save a backup first if your current version supports it.
+**Updating?** Save a favorites backup first if your current version supports it. On Chrome, extract the new ZIP over the same folder and click **Reload** on the extension. On Firefox, load the new ZIP as a temporary add-on. For a userscript, update the installed script. Refresh the MAL tab afterward. Reloading the extension alone keeps the existing files.
 
 Choose **one** method. After installing, open or refresh an anime list on [MyAnimeList](https://myanimelist.net/). If MAL asks for a cookie preference, complete that step first.
 
@@ -81,7 +83,7 @@ If you already use a userscript manager, [open the userscript](https://raw.githu
 | Find similar anime on the current list | Press **S** on a cover or use **Find similar** in focus view or favorites. |
 | Filter by genre, format or episode count | Open the sliders in the top right. Remove individual filters above the results. |
 | Find shows you can finish soon | Choose **1–3 episodes left** for titles marked Watching or On hold with a known episode count. |
-| Enlarge covers or turn off tilt, reflections and edge glints | Use **Larger covers** or **Poster effects** in the sliders menu. Reduced motion also disables the effects. |
+| Enlarge covers or turn off tilt, reflections and edge glints | Use **Larger covers** or **Poster effects** in the sliders menu. Reduced motion turns both effects off by default. |
 | Switch between English and Turkish | Open **Language** in the sliders menu. Changing the language reloads the page. |
 | Edit or update your list | Click **MAL** to return to the original page. Refresh after editing. |
 | Close a panel or leave focus view | Press **Esc**. |
@@ -92,7 +94,7 @@ English is the default. Titles use the English name when available, with the ori
 
 The gallery runs on MAL anime list pages. It starts as the page is being parsed, requests additional entries from MAL for long lists and loads covers from MAL’s CDN. The toolbar shortcut opens a dedicated MAL homepage URL and follows the account link in the site header. It does not request cookie access or save the account name.
 
-Favorites belong to the browser profile, across lists and MAL logins. The extension saves anime metadata and the time you added each favorite in local extension storage. It does not save the list owner’s identity, score or watch progress. The userscript instead stores favorites in the site’s local storage, which is accessible to scripts on that origin. Both versions keep language and poster effect preferences in site storage. Similarity matching runs on the loaded list without an extra service. Use a backup file to move favorites manually between the two versions. There is no separate backend, analytics or cloud sync.
+Favorites belong to the browser profile, across lists and MAL logins. The extension saves anime metadata and the time you added each favorite in local extension storage. It does not save the list owner’s identity, score or watch progress. The userscript instead stores favorites in the site’s local storage, which is accessible to scripts on that origin. Both versions keep language and motion preferences in site storage. Similarity matching runs on the loaded list without an extra service. Use a backup file to move favorites manually between the two versions. There is no separate backend, analytics or cloud sync.
 
 It never edits your list or grants access to private lists. Manga lists are outside its scope. If an entry is unreadable or a page fails to load, the gallery shows a warning. If a custom layout causes trouble, [open an issue](https://github.com/Dogup/MAL-Poster-Gallery/issues) with your browser, list style and steps to reproduce. Please leave out personal account details.
 
