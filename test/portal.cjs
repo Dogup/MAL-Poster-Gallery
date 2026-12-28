@@ -275,7 +275,67 @@ async function run(){
     await click('#portal-find');assert(!await $('.my-list').isVisible());await page.keyboard.press('Escape');
     await fit();
     console.log('OK · mobile shortcuts, Escape closes only the menu, shared posters stay above filters');
-    // More cases below.
+    await page.setViewportSize({width:1360,height:850});
+    html=user('Reader')+person('Friend',favs('character','character',[5])).replace('animelist/Friend','mangalist/Friend');
+    calls.length=0;await page.reload();await value('[data-pair="shared"]','1');
+    assert.deepEqual(calls,['/profile/Reader']);assert.equal(await $('.sync-value').count(),0);
+    assert.equal(await $('.loading-text').count(),0);
+    await click('[data-pair="shared"]');await value('.duet-results','Name 5');
+    console.log('OK · visible MAL favorites on manga-only profiles without anime list requests');
+    const unknown=user('Reader')+'<input id="topSearchText"><div id="content"><article class="widget-container"><p>Original feed</p></article></div>';
+    await page.evaluate(()=>localStorage.removeItem('mpg.homeLayout')); // Reset the opt-in favorites shelf.
+    html=unknown;api=()=>({json:[entry(77,8,2)]});await page.goto(mal+'/');
+    await value('.home-fallback','No shelves to show');
+    await click('.home-fallback button');assert(!await page.evaluate(()=>document.body.inert));
+    await value('.widget-container','Original feed');
+    api=()=>({json:library});await page.reload();await value('.spot-title','Show 40');
+    await click('#customize');await click('#auto-list');await value('.home-fallback','No shelves to show');
+    assert.equal(await $('.spot-title').textContent(),'');
+    assert.equal(await $('.spot-frames a,.spot-frames img').count(),0);
+    await click('#auto-list');await value('.spot-title','Show 40');
+    html=user('Reader')+home;api=()=>({json:library});await page.reload();await value('.spot-title','Show 40');
+    await page.keyboard.press('/');await $('.portal-search input').fill('Show 40');
+    await value('.quick-match','Show 40');
+    await click('#customize');await click('#auto-list');await page.keyboard.press('/');
+    assert.equal(await $('.quick-match').count(),0);
+    assert.equal(await $('.portal-search input').inputValue(),'');
+    await page.goto(mal+'/');await click('#customize');await click('#auto-list');await value('.spot-title','Show 40');
+    // Test the userscript in its own page context so simulated storage errors
+    // affect the same JS world as the code under test.
+    const solo=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
+    try {
+      const p=await solo.newPage();
+      p.setDefaultTimeout(4500);
+      await p.addInitScript({path:path.join(ext,'MAL-Poster-Gallery.user.js')});
+      let requests=0;
+      await p.route('**/*',r=>{
+        if (r.request().resourceType()==='document') return r.fulfill({contentType:'text/html;charset=utf-8',body:user('Reader')+home});
+        if (r.request().url().includes('/load.json')) {requests++;return r.fulfill({json:library});}
+        return r.abort();
+      });
+      await p.goto(mal+'/');await p.locator('.night-pick').waitFor();
+      await p.evaluate(()=>{Storage.prototype.setItem=function(){throw new DOMException('Blocked','SecurityError');};});
+      await p.locator('#customize').click();await p.locator('#auto-list').click();
+      await p.locator('.pref-alert').filter({hasText:'only apply'}).waitFor();
+      await p.locator('#prefs-close').click();await p.locator('#profile-native').click();await p.locator('#resume').click();
+      await p.waitForTimeout(150);
+      assert.equal(requests,1);
+    } finally {await solo.close();}
+    console.log('OK · unknown widget fallback, hidden search cleanup, per-tab opt-out when storage is blocked');
+    // The automatic comparison supplies the breakdown, including on slow lists.
+    let release;
+    const gate=new Promise(resolve=>{release=resolve;});
+    api=async name=>{await gate;return {json:name==='Reader'?mine:theirs};};
+    html=user('Reader')+friend;other=reader;calls.length=0;
+    await page.goto(profile);
+    await value('.taste-map','Reading the anime list');
+    assert.equal(await $('.taste-content button').count(),0);
+    release();await value('.sync-value','63%');await value('.taste-map','Adventure');
+    assert.equal(calls.filter(q=>q.includes('/Friend/load.json')).length,1);
+    await click('[data-pair="both"]');await click('.pair-options button');
+    assert.equal(await $('.duet-summary a,.duet-results a').count(),0);
+    assert.equal(await $('.pair-form input').inputValue(),'');
+    console.log('OK · delayed comparison supplies one profile breakdown, changing user clears hidden rows');
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 }

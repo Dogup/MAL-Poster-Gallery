@@ -38,6 +38,7 @@
     @keyframes appear{to{opacity:.88}}
     @media(prefers-reduced-motion:reduce){svg{opacity:.88;animation:none}}
   </style><div role="status" aria-label="MAL Poster Gallery"><svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M2 6 Q2 3 4 4 L9 7 Q12 6 15 7 L20 4 Q22 3 22 6 L21 15 Q20 19 12 22 Q4 19 3 15Z M5 10 Q5 15 11 15 Q10 11 5 10 M19 10 Q19 15 13 15 Q14 11 19 10"/></svg></div>`;
+  const sessionSettings=new Map();
   let nativeFirst=home && setting('autoHome')==='off', expired=nativeFirst;
   const timeout=setTimeout(()=>{
     // Fail open on unrecognized or stalled documents. Never replace a page after the visitor starts using it.
@@ -438,7 +439,7 @@
   async function readPeer(name,signal,full=false) {
     const rows=new Map();
     for (let start=0; ; ) {
-        const page=await requestMAL(listURL(name,start),signal);
+      const page=await requestMAL(listURL(name,start),signal);
       if (!Array.isArray(page) || (!start && !page.length)) throw new Error('Unavailable list');
       for (const entry of page) {
         const id=Number(entry?.anime_id), status=Number(entry?.status);
@@ -2770,10 +2771,12 @@
     return {left,right,available,groups,stats,total:/^\d+$/.test(total)?Number(total):null};
   }
   function setting(key,fallback='') {
+    if (sessionSettings.has(key)) return sessionSettings.get(key);
     try { return localStorage.getItem('mpg.'+key) ?? fallback; } catch { return fallback; }
   }
   function saveSetting(key,value) {
-    try { localStorage.setItem('mpg.'+key,value);return true; } catch { return false; }
+    try { localStorage.setItem('mpg.'+key,value);sessionSettings.delete(key);return true; }
+    catch { sessionSettings.set(key,value);return false; }
   }
   function action(label,fn,cls='') {
     const btn=make('button',cls,label);
@@ -2808,8 +2811,14 @@
       note.textContent=message || t('Compare your taste with ','Zevkini karşılaştır · ')+owner;
     }
     function cancel() {
-      task?.abort();task=null;
+      task?.abort();task=null;taste?.waiting(false);
     }
+    function clear() {
+      cancel();last=selected=input.value='';ready=false;paired=shared=null;
+      slot.querySelector('.pair-options')?.remove();
+      left.replaceChildren();right.replaceChildren();results.replaceChildren();ask();
+    }
+    function resetUser() {clear();input.focus();}
     function inspect(group,source) {
       const rows=group==='shared'?shared:paired?.groups[group];
       const open=selected!==group && !!rows?.length;
@@ -2893,10 +2902,12 @@
       const job=task=new AbortController(),signal=job.signal;
       last=name;ready=false;manual.hidden=true;summary.hidden=false;
       paired=shared=null;selected='';results.hidden=true;results.replaceChildren();
-      left.replaceChildren(make('span','loading-text',t('Comparing both anime lists…','Anime listeleri karşılaştırılıyor…')));
+      taste?.waiting(true);
+      left.replaceChildren(taste?make('span','loading-text',t('Comparing both anime lists…','Anime listeleri karşılaştırılıyor…')):
+        make('p','',t('Only favorites are available for this profile.','Bu profil için yalnızca favorilere bakılabilir.')));
       right.replaceChildren(make('span','loading-text',t('Checking MAL favorites…','MAL favorilerine bakılıyor…')));
       const pending=make('div','pair-options');
-      const reset=action(t('Cancel','İptal'),()=>{cancel();last='';pending.remove();ask();input.focus();},'profile-all');
+      const reset=action(t('Cancel','İptal'),resetUser,'profile-all');
       pending.append(reset);slot.querySelector('.pair-options')?.remove();slot.append(pending);
       // The profile and list comparison fail independently. Never publish a
       // percentage based on a partial list or assume a private shelf is empty.
@@ -2910,22 +2921,22 @@
       }).catch(()=>{if(job===task) showShared(null);return null;});
       const lists=new AbortController();
       signal.addEventListener('abort',()=>lists.abort(),{once:true});
-      const pair=Promise.all([readPeer(owner,lists.signal,true),readPeer(name,lists.signal,true)]).catch(()=>{
+      const pair=taste?Promise.all([readPeer(owner,lists.signal,true),readPeer(name,lists.signal,true)]).catch(()=>{
         lists.abort();return null;
-      });
+      }):null;
       const [totals,both]=await Promise.all([ownProfile,pair]);
       if (job!==task) return;
-      if (both && (blocks.total==null || blocks.total===both[0].size) && (totals==null || totals===both[1].size)) {
+      if (taste && both && (blocks.total==null || blocks.total===both[0].size) && (totals==null || totals===both[1].size)) {
         const [other,mine]=both;
         taste.draw(other);
         const data=compareLists(name,mine,other);
         data.groups.planned=[...other.values()].filter(r=>r.status===6 && !seen(r) && mine.get(r.id)?.status===6 && !seen(mine.get(r.id))).sort(compare.score);
         showPairs(data);
-      } else left.replaceChildren(make('p','',t('Couldn’t read both complete lists. One may be private or unavailable.','Tam listeler okunamadı. Liste gizli olabilir veya bağlantı kesilmiş olabilir.')));
-      ready=true;
+      } else if (taste) left.replaceChildren(make('p','',t('Couldn’t read both complete lists. One may be private or unavailable.','Tam listeler okunamadı. Liste gizli olabilir veya bağlantı kesilmiş olabilir.')));
+      taste?.waiting(false);task=null;ready=true;
       pending.replaceChildren();
-      if (!paired || !shared) pending.append(action(t('Retry','Yeniden dene'),()=>start(name),'profile-all'));
-      pending.append(action(t('Change user','Kullanıcı değiştir'),()=>{cancel();ready=false;last='';pending.remove();ask();input.focus();},'profile-all'));
+      if ((taste && !paired) || !shared) pending.append(action(t('Retry','Yeniden dene'),()=>start(name),'profile-all'));
+      pending.append(action(t('Change user','Kullanıcı değiştir'),resetUser,'profile-all'));
     }
     manual.onsubmit=e=>{e.preventDefault();start(input.value.trim());};
     ask();
@@ -2934,8 +2945,8 @@
         if (ready || task || !reader || setting('autoCompare')==='off') return;
         start(reader);
       },
-      hide(){if (!ready && task) {cancel();ask();slot.querySelector('.pair-options')?.remove();}},
-      clear(){cancel();last='';ready=false;slot.querySelector('.pair-options')?.remove();ask();}
+      hide(){if (!ready && task) clear();},
+      clear
     };
   }
   // Build a read-only profile from MAL's own markup. Keep the original page
@@ -3171,7 +3182,7 @@
     $('#resume').lastChild.textContent=home?t(' Poster home',' Afişli ana sayfa'):t(' Poster profile',' Afişli profil');
     $('#resume').onclick=()=>{requested=true;syncVisibility();};
     const index=rows=>{for (const r of rows) source.set(r.url,r);};
-    return {page,prefs,index,reindex:rows=>{source.clear();index(rows);if (!find.hidden) suggestions();},refreshMotion};
+    return {page,prefs,index,reindex:rows=>{source.clear();index(rows);suggestions();},refreshMotion};
   }
   function showPortal(ctx) {
     requested=!nativeFirst;
@@ -3290,7 +3301,13 @@
     }
     function draw() {
       const rows=current(),r=rows[index];
-      if (!r) {stage.hidden=true;return;}
+      if (!r) {
+        stage.hidden=true;gallery.replaceChildren();
+        title.textContent=title.title=facts.textContent=count.textContent=heart.title='';
+        go.removeAttribute('href');delete heart.dataset.favorite;
+        heart.removeAttribute('aria-label');heart.removeAttribute('aria-pressed');
+        return;
+      }
       stage.hidden=false;
       for (const b of sources.children) b.setAttribute('aria-pressed',String(b.dataset.source===key));
       title.textContent=r.title;title.title=r.title;
@@ -3454,19 +3471,29 @@
     if (reader) groups.set('library',library);
     groups.set('saved',saved);
     const layout=configurePortal(ctx,groups,spot);
+    const empty=make('section','home-fallback');
+    empty.append(make('p','',t('No shelves to show. Try another section in Customize or open MyAnimeList.',
+      'Gösterilecek raf yok. Özelleştir’den başka bir bölüm seçebilir veya MyAnimeList’i açabilirsin.')),
+      action(t('Original home','Orijinal ana sayfa'),()=>$('#profile-native').click(),'warm'));
+    ctx.page.append(empty);
+    function refreshEmpty() {
+      empty.hidden=!spot.stage.hidden || [...groups.values()].some(el=>!el.classList.contains('omitted') && el.querySelector('a,.list-note'));
+    }
+    refreshEmpty();
     let userTask=null,loaded=false,readingShelf=false;
     function sync() {
       ctx.reindex(Object.values(channels).flatMap(c=>c.rows));
-      spot.refresh();
+      spot.refresh();refreshEmpty();
     }
     function clear() {
       userTask?.abort();userTask=null;loaded=false;
-      library.replaceChildren();delete channels.watching;delete channels.planned;sync();
+      library.replaceChildren();delete channels.watching;delete channels.planned;
+      $('.portal-search input').value='';sync();
     }
     async function load() {
       if (!reader || loaded || userTask || app.hidden || setting('autoList')==='off') return;
       const job=userTask=new AbortController();
-      pending.textContent=t('Reading your watchlist…','İzleme listen yükleniyor…');library.replaceChildren(pending);
+      pending.textContent=t('Reading your watchlist…','İzleme listen yükleniyor…');library.replaceChildren(pending);refreshEmpty();
       try {
         const list=await readPeer(reader,job.signal,true);
         if (job!==userTask) return;
@@ -3704,7 +3731,7 @@
     const label=make('h2','',t('Anime taste','Anime zevki'));
     const body=make('div','taste-content');
     heading.append(label);section.append(heading,body);
-    let job=null,ready=false;
+    let job=null,ready=false,comparing=false;
     function prompt(error=false) {
       const btn=action(error?t('Try again','Tekrar dene'):t('Explore genres and ratings','Türleri ve puanları keşfet'),load,'profile-all');
       const message=error?t('The complete list isn’t available.','Listenin tamamına ulaşılamıyor.'):t('Based on watched anime.','İzlenen animelere göre.');
@@ -3715,10 +3742,19 @@
       job.abort();job=null;
       if (!ready) prompt();
     }
-    async function load() {
-      if (job || ready || app.hidden) return;
-      const task=job=new AbortController();
+    function reading() {
       body.replaceChildren(make('span','',t('Reading the anime list…','Anime listesi okunuyor…')));
+    }
+    function waiting(on) {
+      if (comparing===on) return;
+      comparing=on;
+      if (ready) return;
+      if (on) {hide();reading();} else prompt();
+    }
+    async function load() {
+      if (job || ready || comparing || app.hidden) return;
+      const task=job=new AbortController();
+      reading();
       try {
         const rows=await readPeer(owner,task.signal,true);
         if (task!==job) return;
@@ -3729,6 +3765,7 @@
       }
     }
     function draw(rows) {
+      if (ready) return;
       hide();ready=true;
       const watched=[...rows.values()].filter(seen).sort(compare.personal);
       const scored=watched.filter(scoreOf),genres=new Map(),scores=Array.from({length:10},()=>[]);
@@ -3796,7 +3833,7 @@
       body.append(examples);
     }
     prompt();
-    return {section,draw,hide,clear(){hide();ready=false;section.classList.remove('analyzed');heading.replaceChildren(label);prompt();},
+    return {section,draw,hide,waiting,clear(){hide();ready=comparing=false;section.classList.remove('analyzed');heading.replaceChildren(label);prompt();},
       show(){if (setting('autoList')!=='off' && !section.classList.contains('omitted')) load();}};
   }
   function mountProfile() {
@@ -3893,12 +3930,12 @@
       showStatsFor(media[0]);
     }
     const taste=available.includes('anime')?tasteMap(blocks):null;
-    if (taste && reader.toLowerCase()!==owner.toLowerCase()) {
+    if (reader.toLowerCase()!==owner.toLowerCase()) {
       const slot=make('section','duet-panel');
       slot.setAttribute('aria-label',t('Compare profiles','Profilleri karşılaştır'));
       page.append(slot);
       const duet=profileDuet(slot,blocks,reader,taste);
-      portal={show:duet.show,hide(){duet.hide();taste.hide();},clear(){duet.clear();taste.clear();}};
+      portal={show:duet.show,hide(){duet.hide();taste?.hide();},clear(){duet.clear();taste?.clear();}};
     } else if (taste) {portal=taste;ctx.self=true;}
     if (groups.length) {
       const section=make('section','profile-collection'),heading=make('div','section-head');
@@ -5054,6 +5091,8 @@
     .night-link:hover b,.night-link small {color:#ffc692}
     .night-link small {display:block;font-size:14px;margin-top:6px}
     .night-reroll {color:#ffbf7d;width:44px;height:44px;border:1px solid #ffc88e45;border-radius:4px}
+    .home-fallback {margin:12vh auto;max-width:460px;text-align:center;color:#dbcbbe}
+    .home-fallback button {margin-top:16px;padding:12px 20px;border-radius:4px}
     .list-note,.local-shelf .list-note {padding:18px 0;color:#dbcbbe}
     .home-view .spot-index {font-size:13px}
     @media(max-width:880px) {
