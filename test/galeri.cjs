@@ -508,7 +508,21 @@ async function run(){
       await send(tab,data.records);
       await tab.locator('#transfer small').filter({hasText:'so far · 1'}).waitFor({state:'attached'});
       assert.equal(await tab.locator('#saved span').textContent(),'1');
+      await tab.evaluate(()=>{
+        window.resetQuota();
+        const set=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(key,value){
+          if(key.startsWith('mpg.favorite.')) throw new DOMException('Full','QuotaExceededError');
+          return set.call(this,key,value);
+        };
+      });
+      await tab.locator('#options').click();
+      const missing=tab.locator('.tile').filter({has:tab.locator('.like[aria-pressed=false]')}).first();
+      await missing.locator('.poster').hover();await missing.locator('.like').click();
+      await tab.locator('.toast').filter({hasText:'Storage is full'}).waitFor();
+      assert.equal(await tab.locator('#saved span').textContent(),'1');
       await tab.evaluate(()=>window.resetQuota());
+      await tab.locator('#options').click();
       await send(tab,data.records);
       await tab.locator('#transfer small').filter({hasText:'added · 1'}).waitFor({state:'attached'});
       assert.equal(await tab.locator('#saved span').textContent(),'2');
@@ -651,7 +665,14 @@ async function run(){
     await loc('.poster').first().hover();await heartAt(0).click();
     await loc('.summoning canvas').waitFor();
     assert.equal(await loc('.summoning').count(),1);
+    assert(await loc('.summoning .rim').isHidden());
+    const startRitual=Date.now();
+    await loc('.summoning.inlay .filigree').waitFor({timeout:5500});
+    assert(Date.now()-startRitual>2050);
+    assert(await loc('.summoning .rim').isVisible());
+    await loc('.summoning.settling').waitFor();
     await loc('.summoning').waitFor({state:'detached'});
+    assert.equal(await loc('.inlay,.settling,.summon-canvas').count(),0);
     await loc('.tile .gilded.lit .rune-field').first().waitFor();
     assert.equal(await loc('.tile .rune-field path').count(),7);
     await loc('.poster').nth(1).hover();await heartAt(1).click();

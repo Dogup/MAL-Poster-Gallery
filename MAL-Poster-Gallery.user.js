@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Browse anime posters, save favorites and find similar shows on any MyAnimeList list you can view.
-// @version      1.8.0
+// @version      1.8.1
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -256,7 +256,7 @@
           <span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 1.8.0</small>
+          <small id="version">MAL Poster Gallery · 1.8.1</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Summon new favorites','Favoriye ekleme animasyonu')}<input id="summon" type="checkbox"></label>
@@ -302,7 +302,7 @@
         ${button('keep-still','close',t('Keep reduced motion','Hareketi azaltmaya devam et'))}
       </div>
       <div class="note" role="status" hidden><span></span> <button id="retry">${t('Retry','Yeniden dene')}</button></div>
-      <div class="toast" hidden><span role="status"></span><button id="undo" aria-keyshortcuts="U" title="${t('Undo (U)','Geri al (U)')}" hidden>${t('Undo','Geri al')}</button></div>
+      <div class="toast" hidden><span role="status"></span><button id="undo" aria-keyshortcuts="U" title="${t('Undo (U)','Geri al (U)')}" hidden>${t('Undo','Geri al')}</button><button id="refresh-extension" hidden>${t('Reload list','Listeyi yenile')}</button></div>
       <form id="compare-form" hidden>
         <span id="compare-message" role="status"></span>
         <input id="reader" aria-label="${t('Your MAL username','MAL kullanıcı adın')}" placeholder="${t('Your MAL username','MAL kullanıcı adın')}" autocomplete="off" spellcheck="false" maxlength="32" required>
@@ -850,20 +850,36 @@
   const storeAPI=extension?.runtime?.id ? extension.storage?.local : null;
   const prefix='mpg.favorite.';
   const pendingWrites=new Set();
-  const toast=$('.toast'), undo=$('#undo');
-  function dismiss() { clearTimeout(toastTimer); toast.hidden=true; undo.hidden=true; undo.onclick=null; }
+  const toast=$('.toast'), undo=$('#undo'), reloadList=$('#refresh-extension');
+  reloadList.onclick=()=>location.reload();
+  function dismiss() { clearTimeout(toastTimer); toast.hidden=true; reloadList.hidden=undo.hidden=true; undo.onclick=null; }
   function autoDismiss() {
     clearTimeout(toastTimer);
-    if (!toast.matches(':hover,:focus-within')) toastTimer=setTimeout(dismiss,undo.hidden?2400:7500);
+    if (!toast.matches(':hover,:focus-within')) toastTimer=setTimeout(dismiss,!reloadList.hidden?12000:undo.hidden?2400:7500);
   }
   toast.onpointerenter=toast.onfocusin=()=>clearTimeout(toastTimer);
   toast.onpointerleave=toast.onfocusout=autoDismiss;
-  function message(text,action) {
+  function message(text,action,reload=false) {
+    reloadList.hidden=!reload;
     $('.toast span').textContent=text;
     toast.hidden=false;
     undo.hidden=!action;
     undo.onclick=action?()=>{dismiss();action();}:null;
     autoDismiss();
+  }
+  function storageFailure(error) {
+    // Updating an unpacked extension disconnects its old tabs. Keep the
+    // existing storage area and wait for the visitor to reconnect this tab.
+    const reason=String(error?.message || '');
+    if (storeAPI && (!extension.runtime?.id || /context invalidated|extension has been unloaded/i.test(reason))) {
+      message(t('Extension reloaded. Refresh this list and try again.','Uzantı yenilendi. Listeyi yenileyip tekrar dene.'),null,true);
+    } else if (error?.name==='QuotaExceededError' || /quota/i.test(reason)) {
+      message(t('Storage is full. Back up your favorites before freeing space.','Depolama dolu. Yer açmadan önce favorilerini yedekle.'));
+    } else if (error?.name==='SecurityError' || error?.name==='NotAllowedError') {
+      message(t('Storage is blocked. Check site permissions for MyAnimeList.','Depolama engellendi. MyAnimeList site izinlerini kontrol et.'));
+    } else {
+      message(t('Favorites unavailable. Reload this list and try again.','Favorilere erişilemiyor. Listeyi yenileyip tekrar dene.'),null,true);
+    }
   }
   function publicRecord(row) {
     return {
@@ -920,7 +936,7 @@
         });
       }
       favoriteChanged();
-    } catch { message(t('Favorites storage is unavailable.','Favorilere erişilemiyor.')); }
+    } catch (error) { storageFailure(error); }
   }
   // Portable, versioned metadata only. Never serialize storage wholesale.
   const archiveType='MAL Poster Gallery favorites';
@@ -1048,13 +1064,13 @@
         else await storeAPI.remove(key);
       } else if (record) localStorage.setItem(key,JSON.stringify(record));
       else localStorage.removeItem(key);
-      if (acceptRecord(key,record)) favoriteChanged();
-      if (!record) {
-        const original=publicRecord(row);
-        message(t('Removed from favorites','Favorilerden çıkarıldı'),()=>writeFavorite(row,original,true));
-      } else message(restoring?t('Favorite restored','Favori geri alındı'):t('Added to favorites','Favorilere eklendi'));
-    } catch { message(t('Could not update favorites. Check storage.','Favoriler güncellenemedi. Depolamayı kontrol et.')); return; }
+    } catch (error) { storageFailure(error); return; }
     finally { pendingWrites.delete(row.id); }
+    if (acceptRecord(key,record)) favoriteChanged();
+    if (!record) {
+      const original=publicRecord(row);
+      message(t('Removed from favorites','Favorilerden çıkarıldı'),()=>writeFavorite(row,original,true));
+    } else message(restoring?t('Favorite restored','Favori geri alındı'):t('Added to favorites','Favorilere eklendi'));
     if (record && !restoring) summonFavorite(row.id);
   }
   function toggleFavorite(row) {
@@ -1278,7 +1294,7 @@
         }
         const filigree=make('div','filigree');
         filigree.setAttribute('aria-hidden','true');
-        const corner='<svg viewBox="0 0 56 56"><path d="M3 53V25L7 21V11L11 7H21L25 3H53M7 35V28L14 21V14H21L28 7H35M4 19L19 4"/><path fill="currentColor" d="M11 11 14 6 17 11 14 16ZM6 14 11 11 16 14 11 17ZM3 33 6 40 3 49ZM33 3 40 6 49 3Z"/></svg>';
+        const corner='<svg viewBox="0 0 56 56"><path pathLength="1" d="M3 53V25L7 21V11L11 7H21L25 3H53M7 35V28L14 21V14H21L28 7H35M4 19L19 4"/><path fill="currentColor" d="M11 11 14 6 17 11 14 16ZM6 14 11 11 16 14 11 17ZM3 33 6 40 3 49ZM33 3 40 6 49 3Z"/></svg>';
         filigree.innerHTML=corner.repeat(4);
         face.append(field,filigree);
       }
@@ -1852,14 +1868,27 @@
   }
   // A favorite burns away along a rough front, then reappears from the seal.
   // Only the small procedural mask is ever read. The cover stays write-only.
-  let ritual=null;
+  // Seconds on one timeline. The corner strokes start while the last embers
+  // are still tracing the cover, then the native poster takes over behind them.
+  const burnTime=1.82, returnAt=2.12, inlayAt=2.78, settleAt=3.25, sealEnd=3.84;
+  const smooth=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x);};
+  const sealGlyphs=sigils.map(path=>new Path2D(path));
+  let ritual=null, prepared=null;
+  function prepareFire() {
+    if (!window.requestIdleCallback || prepared || !$('#summon').checked) return;
+    requestIdleCallback(deadline=>{
+      if (ritual || prepared || document.hidden || !$('#summon').checked || deadline.timeRemaining()<12) return;
+      prepared=fireField(192,272);
+    });
+  }
   function endSummon() {
     if (!ritual) return;
     const {frame,canvas,face}=ritual;
     ritual=null;
     cancelAnimationFrame(frame);
     canvas.remove();
-    face.classList.remove('summoning');
+    face.classList.remove('summoning','inlay','settling');
+    prepareFire();
   }
   function fireField(w,h) {
     const field=new Float32Array(w*h),turbulence=new Float32Array(w*h);
@@ -1876,8 +1905,9 @@
     for (let k=0;k<w*h;k++) {
       const x=k%w,y=(k/w)|0,u=x/w,v=y/h;
       const grain=noise(x/29,y/35)*.19+noise(x/12,y/14)*.079+noise(x/4,y/6)*.034+at(x,y)*.012;
-      field[k]=.69*v+.28*Math.hypot(u-.16,v*1.05)+grain;
-      distance[k]=Math.hypot(u-.5,(v-.5)*h/w)+grain*.38;
+      const dx=u-.5,dy=(v-.5)*h/w;
+      field[k]=.69*v+.28*Math.sqrt((u-.16)**2+(v*1.05)**2)+grain;
+      distance[k]=Math.sqrt(dx*dx+dy*dy)+grain*.38;
       turbulence[k]=noise(x/10,y/24)+.54*noise(x/4,y/11)+.24*noise(x/2,y/4);
       low=Math.min(low,field[k]);high=Math.max(high,field[k]);
     }
@@ -1885,10 +1915,10 @@
     return {field,turbulence,distance};
   }
   function drawSeal(ctx,w,h,t) {
-    const strength=Math.min(1,Math.max(0,(t-.52)*2.6),Math.max(0,(2.08-t)*1.55));
+    const strength=smooth((t-1.03)/.82)*(1-smooth((t-returnAt)/.96));
     if (!strength) return;
     const turn=Math.PI*2;
-    const radius=w*(.31+.13*strength+.19*Math.max(0,t-1.46));
+    const radius=w*(.31+.13*strength+.19*Math.max(0,t-returnAt));
     ctx.save();
     ctx.translate(w/2,h/2);
     ctx.scale(radius/100,radius/100);
@@ -1910,7 +1940,7 @@
     for (let i=0;i<24;i++) {
       ctx.rotate(turn/24);
       ctx.save();ctx.translate(-4,-93);ctx.scale(.36,.38);
-      ctx.lineWidth=2.6;ctx.stroke(new Path2D(sigils[i%sigils.length]));ctx.restore();
+      ctx.lineWidth=2.6;ctx.stroke(sealGlyphs[i%sealGlyphs.length]);ctx.restore();
     }
     ctx.rotate(-t*.93);
     ctx.beginPath();
@@ -1934,30 +1964,37 @@
     const canvas=make('canvas','summon-canvas'),ctx=canvas.getContext('2d');
     const buffer=document.createElement('canvas'),paint=buffer.getContext('2d');
     if (!ctx || !paint) return;
-    const w=buffer.width=face.clientWidth>340?216:168,h=buffer.height=Math.round(w*face.clientHeight/face.clientWidth);
+    const w=buffer.width=192,h=buffer.height=272;
+    const glow=document.createElement('canvas'),soft=glow.getContext('2d');
+    glow.width=w/8;glow.height=h/8;
     canvas.width=w*2;canvas.height=h*2;
     canvas.setAttribute('aria-hidden','true');
     const scale=Math.max(w/art.naturalWidth,h/art.naturalHeight);
     const iw=scale*art.naturalWidth,ih=scale*art.naturalHeight;
-    const {field,turbulence,distance}=fireField(w,h);
+    const {field,turbulence,distance}=prepared || fireField(w,h);
+    prepared=null;
     const mask=paint.createImageData(w,h),heat=paint.createImageData(w,h);
     const ash=Array.from({length:236},()=>{
       const k=Math.floor(Math.random()*field.length);
-      return {x:k%w,y:k/w,at:field[k]*.96,wind:Math.random()*36-18,life:.28+Math.random()*.72,r:Math.random()*.98+.28};
+      return {x:k%w,y:k/w,at:field[k]*burnTime,home:returnAt+distance[k]*1.18,
+        wind:Math.random()*36-18,life:.34+Math.random()*.54,r:Math.random()*.98+.28};
     });
     face.classList.add('summoning');
     face.append(canvas);
     const effect=ritual={face,canvas,frame:0};
     const start=performance.now();
-    let last=-Infinity;
+    let last=-Infinity,inlay=false,settled=false;
     function draw(now) {
       if (ritual!==effect) return;
-      const t=(now-start)/1000;
-      if (t>2.34 || !face.isConnected || art.hidden || app.hidden) {endSummon();return;}
+      const t=Math.max(0,(now-start)/1000);
+      if (t>=sealEnd || !face.isConnected || art.hidden || app.hidden) {endSummon();return;}
       effect.frame=requestAnimationFrame(draw);
-      if (now-last<21) return;
+      if (settled || now-last<11) return;
       last=now;
-      const burning=t<1.1, front=burning?t/.96:(t-1.29)*1.14;
+      if (!inlay && t>=inlayAt) { inlay=true;face.classList.add('inlay'); }
+      if (t>=settleAt) { settled=true;face.classList.add('settling'); }
+      const burning=t<burnTime+.18, rise=t/burnTime;
+      const front=burning ? rise*.86+smooth(rise)*.14 : (t-returnAt)/1.18;
       const drift=(Math.floor(t*127)%h)*w;
       const matte=mask.data,color=heat.data;
       for (let k=0,p=3;k<field.length;k++,p+=4) {
@@ -1984,18 +2021,24 @@
       ctx.globalCompositeOperation='destination-in';ctx.drawImage(buffer,0,0);
       ctx.globalCompositeOperation='source-over';
       paint.putImageData(heat,0,0);ctx.drawImage(buffer,0,0);
-      ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.4;
-      ctx.filter='blur(7px)';ctx.drawImage(buffer,0,0);ctx.restore();
+      // A small light pass softens the edges without a full canvas blur.
+      if (soft) {
+        soft.clearRect(0,0,glow.width,glow.height);
+        soft.drawImage(buffer,0,0,glow.width,glow.height);
+        ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.46;
+        ctx.drawImage(glow,0,0,w,h);ctx.restore();
+      }
       drawSeal(ctx,w,h,t);
       ctx.save();
       ctx.globalCompositeOperation='lighter';
       for (const particle of ash) {
-        const back=t>1.14;
-        const u=back?(t-1.14)/particle.life:(t-particle.at)/particle.life;
+        const back=t>=particle.at+particle.life;
+        const u=back?(t-particle.home+.42)/.54:(t-particle.at)/particle.life;
         if (u<0 || u>1) continue;
-        const x=particle.x+particle.wind*u+Math.sin(10*u+particle.y)*3,y=particle.y-u*(35+particle.r*44);
         const r=particle.r*(1-u*.68),spark=Math.sin(u*Math.PI);
-        const px=back?x+(w/2-x)*u:x,py=back?y+(h/2-y)*u:y;
+        const curl=back?Math.sin(u*Math.PI)*particle.wind:0;
+        const px=back?w/2+(particle.x-w/2)*u+curl:particle.x+particle.wind*u+Math.sin(10*u+particle.y)*3;
+        const py=back?h/2+(particle.y-h/2)*u-curl:particle.y-u*(35+particle.r*44);
         ctx.globalAlpha=spark;
         ctx.fillStyle=back?'#ffe2a6':'#ffae48';
         ctx.fillRect(px,py,r,r*1.8);
@@ -2413,6 +2456,7 @@
   function mount() {
     requested=!nativeFirst;
     syncEffects();
+    prepareFire();
     reduceMotion.addEventListener('change',syncEffects);
     for (const name of ['effects','glass','runes','clicks','summon']) $('#'+name).onchange=e=>setMotion([name],e.target.checked);
     $('#enable-motion').onclick=()=>setMotion(['effects','runes'],true);
@@ -2804,9 +2848,26 @@
     .filigree svg:nth-child(2) {right:0;transform:scaleX(-1)}
     .filigree svg:nth-child(3) {bottom:0;transform:scaleY(-1)}
     .filigree svg:last-child {right:0;bottom:0;transform:scale(-1)}
-    .slide.summoning[data-distance],.frame.summoning,.active .summoning {background:transparent;box-shadow:none}
-    .summoning>*:not(.summon-canvas),.summoning:after,.summoning:before {visibility:hidden!important}
-    .summon-canvas {z-index:6;display:block}
+    .slide.summoning:not(.settling)[data-distance],.frame.summoning:not(.settling) {background:transparent;box-shadow:none}
+    .summoning:not(.settling)>:not(.summon-canvas,.rim,.filigree),.summoning:not(.settling):after,.summoning:not(.settling):before {visibility:hidden!important}
+    .summoning:not(.inlay) :is(.rim,.filigree) {visibility:hidden}
+    .summon-canvas {z-index:3;display:block;transition:opacity .45s ease}
+    .settling .summon-canvas {opacity:0}
+    /* Four strokes meet halfway along each edge as the seal opens. */
+    #app:not(.still) .summoning.inlay .rim {
+      mask:radial-gradient(ellipse at top left,#000 65%,transparent 72%) top left,
+           radial-gradient(ellipse at top right,#000 65%,transparent 72%) top right,
+           radial-gradient(ellipse at bottom left,#000 65%,transparent 72%) bottom left,
+           radial-gradient(ellipse at bottom right,#000 65%,transparent 72%) bottom right;
+      mask-repeat:no-repeat;mask-size:60% 60%;
+      animation:joinEdges .85s ease-in-out both;animation-delay:0s!important
+    }
+    @keyframes joinEdges {from{mask-size:0% 0%;opacity:0}40%{opacity:1;filter:brightness(1.6)}to{mask-size:60% 60%;filter:brightness(1)}}
+    .inlay .filigree svg {animation:etchGlow .85s ease both}
+    .inlay .filigree path:first-child {stroke-dasharray:1;animation:etch .78s ease-out both}
+    .inlay .filigree path:last-child {animation:glow .5s .21s ease-out both;--warmth:1}
+    @keyframes etch {from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+    @keyframes etchGlow {0%{opacity:0}36%{opacity:1;filter:drop-shadow(0 0 4px #ffad38) brightness(1.5)}}
     .tile:has(.summoning) .similar,.tile:has(.summoning) .like:not(:hover,:focus-visible) {opacity:0}
     #reel,.slide,#ticks {user-select:none;cursor:grab}
     .slide,.slide img {-webkit-user-drag:none}
@@ -2968,10 +3029,10 @@
     .shared {display:flex;align-items:flex-start;gap:7px;margin:6px 0;color:#f0e1d4;font-weight:500;font-size:clamp(13px,1.05vw,17px);line-height:1.45;overflow-wrap:anywhere}
     .shared svg {color:#ffa465;width:17px;height:17px;margin-top:1px}
     .match-note {color:#ffbb80;font-weight:600;font-size:14px}
-    .toast:has(#undo:not([hidden])) {pointer-events:auto;padding-block:6px}
-    #undo {font-weight:700;text-decoration:underline;text-underline-offset:3px;min-height:36px}
-    #undo:hover {color:#943104}
-    #undo:focus-visible {outline-color:#36271b}
+    .toast:has(button:not([hidden])) {pointer-events:auto;padding-block:6px}
+    .toast button {font-weight:700;text-decoration:underline;text-underline-offset:3px;min-height:36px}
+    .toast button:hover {color:#943104}
+    .toast button:focus-visible {outline-color:#36271b}
     .match-title {display:block;font-size:clamp(15px,1.24vw,20px);font-weight:650;letter-spacing:-.018em;line-height:1.25;margin-top:14px;overflow-wrap:anywhere}
     .match-title:hover,#feature-title:hover,.cinename:hover {text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
     #transfer {border-top:1px solid #ffffff24;padding-top:12px;display:grid;gap:9px;font-size:14px}

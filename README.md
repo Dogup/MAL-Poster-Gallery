@@ -6,7 +6,7 @@
 
 ![Watch progress fills, then the cover cracks beneath the pointer, separates into shards and comes back together.](docs/hover.gif)
 
-Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.8.0/Hover-preview.mp4)
+Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.8.1/Hover-preview.mp4)
 
 **Prefer just the reflection?** Turn off **Glass shatter on hover** in the sliders menu. You can also turn off **Floating runes** separately. If your system requests reduced motion, choose **Enable gallery effects** to opt in for this gallery.
 
@@ -35,7 +35,7 @@ In **Focus view**, drag the covers slowly to browse one by one. Flick to coast t
 
 ![A saved poster burns away and returns through a ring of runes. A flick spins the reel before it settles on the next selection.](docs/summon.gif)
 
-Tap the heart on a poster or below the reel. When the favorite is saved, the cover burns away and returns in a gold frame with seven faint floating runes. **Summon new favorites** toggles the reveal. **Floating runes** controls the drifting marks. Reduced motion disables the reveal and momentum by default.
+Tap the heart on a poster or below the reel. Once saved, the poster slowly burns away. A circle of runes brings it back from the center. Gold lines meet along the edges as seven faint runes drift up the cover. **Summon new favorites** toggles the reveal. **Floating runes** controls the drifting marks. Reduced motion disables the reveal and momentum by default.
 
 ## Arrange your posters
 
@@ -91,7 +91,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.8.0**.
+Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.8.1**.
 
 ### Automatic updates from GitHub
 
@@ -106,7 +106,7 @@ This version stores favorites in MAL site storage and has no toolbar shortcut. C
 
 ### Extension ZIP with profile shortcut
 
-The ZIP needs manual updates. Reloading the unpacked extension only reads the files in the selected folder. Back up your favorites first. On Chrome, extract the new ZIP over the same folder and click **Reload** on the extension. On Firefox, load the new ZIP as a temporary add-on. Refresh the list afterward.
+The ZIP needs manual updates. Reloading the unpacked extension only reads the files in the selected folder. Back up your favorites first. On Chrome, extract the new ZIP over the same folder and click **Reload** on the extension. On Firefox, load the new ZIP as a temporary add-on. Refresh every open list afterward. If a favorite fails to save just after an extension update, select **Reload list** or refresh the page, then click the heart again. Keep your existing installation and data.
 
 **Your MAL profile** — Click the mask icon in your browser’s extensions menu or pin it to your toolbar. It opens your own MAL profile in a new tab, even when you’re browsing another person’s list. If you’re signed out, MAL asks you to sign in. This shortcut is available in the browser extension only.
 
