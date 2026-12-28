@@ -36,19 +36,15 @@ In **Theme studio**, use **Pick element** to select a poster, heading, rating or
 
 ![Scene controls and background posters](docs/studio.jpg)
 
-### Share with the community
+### Share a theme with a friend
 
-1. Open **My themes & codes**, name the design and choose **Save**. **Copy code** gives you a portable code without the local name. It can include the selected MAL poster URL and font names.
-2. **Submit to Workshop via GitHub** opens a public issue draft with your title and code. Add an anime inspiration if you like. Review it before posting from your GitHub account. Nothing is posted automatically.
-3. **Load from GitHub** fetches reviewed designs and optional public vote totals. Search by author, anime or title. Filter by color, atmosphere or effect. Select the artist to see their other designs. The **Vote** link opens their GitHub post, where you can leave a thumbs up.
+[See the theme code panel](docs/codes.jpg)
 
-The community catalog starts empty. New submissions require review. Trending weighs public votes by age. Popular uses total votes. Hearts, collections and named designs stay in browser site storage. Back up custom codes before clearing site data. Gallery updates use public GitHub endpoints without account credentials. The built-in themes work without loading the feed.
+1. Open **Theme Workshop → Theme codes**. Select **Copy code** to share your current look. For a different design, choose **Remix** on its thumbnail first.
+2. Send the entire `MPG1-` or `MPG2-` code in a message. The code includes the theme settings and any custom font names or cover URL. Check those before sharing.
+3. Paste the code into **Theme codes** to see it on your own MAL page. Choose **Apply** to keep it, or give it a name and **Save** it for later.
 
-<details><summary>Maintainer guide</summary>
-
-Check a submitted code in a disposable profile, verify the artist, image and title, then append a reviewed snapshot to [themes.json](themes.json). Each entry needs a positive numeric `issue`, a short `title`, the GitHub `author`, the full `code`, an ISO date in `date`, an optional `anime` and a boolean `pick` for editorial selection. Add the `theme-approved` label to the issue to include public thumbs-up counts. The gallery reads up to 100 entries and 100 labeled issues. Edits to a submission never replace its approved snapshot. Remove an entry from the catalog to unpublish it.
-
-</details>
+The eight themes are bundled. Likes, collections and named designs stay in your browser. Keep a copy of your codes before clearing site data. There’s no Workshop account or public store.
 
 ## Make it yours
 
@@ -260,7 +256,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.0.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.1.1**.
 
 ### Automatic updates from GitHub
 

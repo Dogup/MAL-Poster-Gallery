@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.0.0
+// @version      3.1.1
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -349,7 +349,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.0.0</small>
+          <small id="version">MAL Poster Gallery · 3.1.1</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -3891,7 +3891,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 3.0.0'));
+    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 3.1.1'));
     return {apply,hidden};
   }
 
@@ -5889,37 +5889,7 @@
         bad.reportValidity();bad.setCustomValidity('');return false;
       }};
     }
-    const repo='https://github.com/Dogup/MAL-Poster-Gallery';
-    let community=[],feedTime=0;
-    async function updateThemes(signal) {
-      // Use the maintainer's reviewed snapshot. Mutable issue bodies never reach the renderer.
-      const get=async url=>{
-        const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal});
-        if(!response.ok) throw Error('Gallery offline');
-        const data=await response.json();
-        if (!Array.isArray(data)) throw Error('Invalid feed');
-        return data.slice(0,100);
-      };
-      const feed=await get('https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/themes.json');
-      const votes=new Map();
-      if(feed.length) {
-        try {
-          const issues=await get('https://api.github.com/repos/Dogup/MAL-Poster-Gallery/issues?state=all&labels=theme-approved&per_page=100');
-          for(const issue of issues) if(!issue.pull_request) votes.set(issue.number,Number(issue.reactions?.['+1'])||0);
-        } catch { /* Optional vote counts must not block the approved designs. */ }
-      }
-      const rows=[];
-      for (const item of feed) {
-        if (!item||!Number.isSafeInteger(item.issue)||item.issue<1||typeof item.title!=='string'||typeof item.author!=='string') continue;
-        const theme=unpack(item.code);
-        if (!theme) continue;
-        rows.push({title:item.title.slice(0,48),anime:String(item.anime||'').slice(0,72),code:item.code,theme,id:'gh'+item.issue,
-          author:item.author.slice(0,40),link:repo+'/issues/'+item.issue,votes:votes.get(item.issue)||0,
-          date:Date.parse(item.date)||0,picks:item.pick===true,tone:theme.values.accent});
-      }
-      community=rows;feedTime=Date.now();
-    }
-    function workshop(choose,edit,undo) {
+    function workshop(choose,edit,codes,undo) {
       const view=make('div','workshop'),bar=make('div','ws-bar'),shelf=make('div','ws-shelf'),notice=make('small','ws-note');
       const official=originals(),liked=decode(setting('themeLikes')),saved=decode(setting('themeShelf'));
       const hearts=new Set(Array.isArray(liked)?liked:[]),collection=new Map();
@@ -5936,7 +5906,6 @@
         if(theme&&typeof r.id==='string') collection.set(r.id,{id:r.id,title:String(r.title),author:String(r.author),anime:String(r.anime||''),tone:String(r.tone||''),theme,code:r.code});
       }
       const covers=[...app.querySelectorAll('img.art.ready')].filter(x=>x.naturalWidth).slice(0,24);
-      let request,loading=false;
       notice.setAttribute('role','status');
       const search=make('input','');search.type='search';search.placeholder=t('Theme, anime or artist','Tema, anime veya tasarımcı');search.setAttribute('aria-label',search.placeholder);
       function filter(label,options) {
@@ -5945,7 +5914,7 @@
         el.onchange=draw;return el;
       }
       const options=items=>items.map(k=>[k,k[0].toUpperCase()+k.slice(1)]);
-      const sort=filter(t('All themes','Tüm temalar'),[['picks',t("Editor’s picks","Editör seçimi")],['hot',t('Trending','Yükselenler')],['top',t('Popular','Popüler')],['new',t('New','Yeni')],['liked',t('Liked','Beğenilen')],['saved',t('Collection','Koleksiyon')],['mine',t('My themes','Temalarım')],['shared',t('Community','Topluluk')]]);
+      const sort=filter(t('All themes','Tüm temalar'),[['picks',t("Editor’s picks","Editör seçimi")],['liked',t('Liked','Beğenilen')],['saved',t('Collection','Koleksiyon')],['mine',t('My themes','Temalarım')]]);
       const color=filter(t('Color','Renk'),options(['Gold','Pink','Neon','Blue','Red','Monochrome','Teal']));
       const air=filter(t('Atmosphere','Atmosfer'),options(schema.air)),effect=filter(t('Hover','Efekt'),options(schema.hover));
       const filters=make('div','ws-filters');
@@ -5956,22 +5925,7 @@
       toggle.setAttribute('aria-expanded','false');
       filters.append(search,toggle,sort,color,air,effect,clear);clear.className='ws-clear';
       search.oninput=draw;
-      const refresh=action(t('Load from GitHub','GitHub’dan yükle'),async()=>{
-        if(loading) return;
-        if(Date.now()-feedTime<60000){if(community.length) {clear.click();sort.value='shared';}else notice.textContent=t('No approved submissions yet.','Henüz onaylı tema yok.');draw();return;}
-        loading=refresh.disabled=true;notice.textContent=t('Checking approved themes…','Onaylı temalar alınıyor…');
-        request=new AbortController();
-        const timeout=setTimeout(()=>request.abort(),10000);
-        try {
-          await updateThemes(request.signal);
-          if(community.length) {clear.click();sort.value='shared';}
-          notice.textContent=community.length?t('GitHub votes · Open the artist’s post to vote.','GitHub oyları · Oy için gönderiyi aç.'):
-            t('No approved submissions yet. You can submit a design from the studio.','Henüz onaylı tema yok. Stüdyodan tema gönderebilirsin.');
-          draw();
-        } catch {notice.textContent=t('GitHub is unavailable. Your installed themes are still here.','GitHub’a erişilemiyor. Yerel temaların kullanılabilir.');}
-        finally {clearTimeout(timeout);loading=refresh.disabled=false;}
-      });
-      bar.append(action(t('Theme studio','Tema stüdyosu'),edit),refresh);
+      bar.append(action(t('Theme studio','Tema stüdyosu'),edit),action(t('Theme codes','Tema kodları'),codes,'ws-codes'));
       if (undo) bar.append(action(t('Undo theme','Önceki tema'),undo));
       view.append(bar,filters,notice,shelf);
       function tone(row) {
@@ -5981,17 +5935,13 @@
         return r>=g&&r>=b?(b>g?'Pink':g>140?'Gold':'Red'):g>=b?'Teal':b>g+90?'Neon':'Blue';
       }
       function draw() {
-        const all=new Map([...collection,...[...official,...community].map(r=>[r.id,r])]);
-        let rows=(sort.value==='mine'?personalThemes():[...all.values()]).filter(r=>(sort.value==='saved'?collection.has(r.id):sort.value==='liked'?hearts.has(r.id):
-          sort.value==='picks'?r.picks:sort.value==='shared'?!!r.link:true)&&(!color.value||tone(r)===color.value)&&
+        const all=new Map([...collection,...official.map(r=>[r.id,r])]);
+        const rows=(sort.value==='mine'?personalThemes():[...all.values()]).filter(r=>(sort.value==='saved'?collection.has(r.id):sort.value==='liked'?hearts.has(r.id):
+          sort.value==='picks'?r.picks:true)&&(!color.value||tone(r)===color.value)&&
           (!air.value||air.value===r.theme.style.air)&&(!effect.value||effect.value===r.theme.style.hover)&&
           [r.title,r.author,r.anime].some(s=>s.toLowerCase().includes(search.value.trim().toLowerCase())));
-        const rank=r=>sort.value==='new'?r.date||0:sort.value==='hot'?(r.votes||0)/Math.pow(1+(Date.now()-(r.date||0))/86400000,1.4):r.votes||0;
-        if (['new','hot','top'].includes(sort.value)) rows.sort((a,b)=>rank(b)-rank(a));
         shelf.replaceChildren();
-        if (['hot','top','new','shared'].includes(sort.value)&&!feedTime) notice.textContent=t('Load from GitHub to include community designs and votes.','Topluluk tasarımları ve oylar için GitHub’dan yükle.');
-        if(!rows.length&&sort.value==='shared'&&!feedTime) notice.textContent=t('Load from GitHub to browse approved themes.','Onaylı temalar için GitHub’dan yükle.');
-        if (!rows.length) shelf.append(make('p','',t('No matches. Clear filters or load community themes from GitHub.','Eşleşme yok. Filtreleri temizle veya GitHub’dan tema yükle.')));
+        if (!rows.length) shelf.append(make('p','',t('No matches. Try a different filter.','Eşleşme yok. Başka bir filtre dene.')));
         rows.forEach((row,i)=>shelf.append(tile(row,i)));
       }
       function tile(row,index) {
@@ -6027,9 +5977,6 @@
         },'ws-like');
         heart.setAttribute('aria-pressed',String(hearts.has(row.id)));heart.setAttribute('aria-label',t('Like locally','Yerel beğeni'));
         meta.append(artist,make('small','',row.anime||v.air),heart);
-        if(row.link) {
-          const vote=make('a','',t('Vote','Oy')+' '+row.votes);vote.rel='noopener noreferrer';vote.target='_blank';vote.href=row.link;meta.append(vote);
-        }
         const keep=action('',()=>{
           if(collection.has(row.id)) collection.delete(row.id);
           else {const {id,title,author,anime,tone,code}=row;collection.set(id,{id,title,author,anime,tone,code});}
@@ -6047,7 +5994,7 @@
         return card;
       }
       draw();
-      return {view,refresh:()=>{if(sort.value==='mine') draw();},stop:()=>request?.abort()};
+      return {view,refresh:()=>{if(sort.value==='mine') draw();}};
     }
 
     const savedStyle=validStyle(stored?.style)?Object.fromEntries(Object.keys(standard).map(k=>[k,stored.style[k]])):{...standard};
@@ -6124,14 +6071,8 @@
           if(code.value===value) note.textContent=t('Copy the selected code manually.','Seçili kodu elle kopyala.');
         }
       },'theme-copy');
-      const submit=action(t('Submit to Workshop via GitHub ↗','GitHub ile galeriye gönder ↗'),()=>{
-        const value=current();if(!value) return;
-        if(!name.value.trim()){name.focus();note.textContent=name.placeholder;return;}
-        const query=new URLSearchParams({title:'[Theme] '+name.value.trim(),body:value+'\n\nAnime: \n\nReview your theme code and optional anime inspiration before posting publicly.'});
-        window.open(repo+'/issues/new?'+query,'_blank','noopener,noreferrer');
-      },'theme-submit');
       function invalid(blocked) {
-        submit.disabled=save.disabled=copy.disabled=apply.disabled=blocked;
+        save.disabled=copy.disabled=apply.disabled=blocked;
         code.setAttribute('aria-invalid',String(blocked));
       }
       code.oninput=()=>{
@@ -6142,9 +6083,9 @@
       };
       name.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();save.click();}};
       const row=(input,button)=>{const el=make('div','theme-row');el.append(input,button);return el;};
-      box.append(summary,row(name,save),row(code,copy),submit,note,list);
+      box.append(summary,row(name,save),row(code,copy),note,list);
       box.ontoggle=()=>{if (box.open) draw(read()||[]);else if(code.getAttribute('aria-invalid')==='true'){code.value='';note.textContent='';invalid(false);}};
-      return {box,rename:title=>name.value=title.slice(0,36),clear:()=>{invalid(false);code.value='';note.textContent='';}};
+      return {box,openCodes(){box.open=true;code.focus();code.select();},rename:title=>name.value=title.slice(0,36),clear:()=>{invalid(false);code.value='';note.textContent='';}};
     }
     function open(startGallery=false) {
       if (editor?.isConnected) return;
@@ -6274,7 +6215,7 @@
           action(t('Apply','Uygula'),()=>{restore();browse(false);apply.click();},'ws-use'));
         app.append(dock);cancel.focus();previews.close();
       }
-      const gallery=workshop(choose,()=>browse(false),back?()=>{load(back);browse(false);apply.click();}:null);
+      const gallery=workshop(choose,()=>browse(false),()=>{browse(false);body.scrollTop=0;library.openCodes();},back?()=>{load(back);browse(false);apply.click();}:null);
       function point(e) {
         if(!selecting||e.composedPath().includes(dock)) return;
         e.preventDefault();e.stopImmediatePropagation();
@@ -6292,8 +6233,8 @@
       body.append(tools,buttons,library.box,sample,advanced.group,swatches,fontLabel,font,fonts,note);
       dlg.append(head,body,status,foot,gallery.view);app.append(dlg);advanced.sync();reflect();
       dlg.onclose=()=>{
-        if (suspended) return;
-        dockEscape=null;window.removeEventListener('click',point,true);gallery.stop();
+        if (suspended || dlg.open) return; // A quick Back can reopen the dialog before its close event.
+        dockEscape=null;window.removeEventListener('click',point,true);
         app.toggleAttribute('data-font',!!liveFont);app.toggleAttribute('data-custom-heading',!!activeTitle);
         paint(colors);renderStyle(savedStyle);scheduleSky();dlg.remove();
       };
@@ -8538,13 +8479,11 @@
     #app .ws-meta small {color:#cfbfae}
     .ws-meta .ws-like {margin-left:auto;padding:4px 6px;font-size:19px}
     #app .ws-meta .ws-like[aria-pressed=true] {color:#ff815b}
-    .ws-meta a {color:#ffc089;font-size:13px}
     .ws-tools {gap:5px}
     .ws-tools button {flex:auto;font-size:14px}
-    :is(.ws-tools,.ws-bar,.ws-dock,.craft-tools,.ws-filters) button,.theme-submit {background:#ffffff09;border:1px solid #ffffff27;border-radius:3px;padding:7px 10px;min-height:36px}
-    .theme-submit {margin:8px 0;font-size:13px}
+    :is(.ws-tools,.ws-bar,.ws-dock,.craft-tools,.ws-filters) button {background:#ffffff09;border:1px solid #ffffff27;border-radius:3px;padding:7px 10px;min-height:36px}
     #app :is(button.ws-use,.craft-launch,.theme-editor .theme-apply) {background:#ffab64;color:#261406;font-weight:650}
-    #app :is(.ws-tools,.ws-bar,.ws-dock,.craft-tools,.ws-filters) button:hover,.theme-submit:hover {box-shadow:inset 0 0 0 1px #ffb56b}
+    #app :is(.ws-tools,.ws-bar,.ws-dock,.craft-tools,.ws-filters) button:hover {box-shadow:inset 0 0 0 1px #ffb56b}
     #app .ws-tools button[aria-pressed=true] {color:#ffc58b}
     .ws-dock {position:fixed;z-index:2147483646;bottom:18px;right:18px;max-width:calc(100vw - 36px);padding:9px 12px;background:#181412f5;color:white;border:1px solid #ffbf8c80;box-shadow:0 10px 48px #0009;border-radius:5px}
     .ws-dock strong {max-width:240px;overflow-wrap:anywhere}
