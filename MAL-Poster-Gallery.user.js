@@ -176,7 +176,9 @@
     const timer=setTimeout(cancel,18000);
     signal?.addEventListener('abort',cancel,{once:true});
     try {
-      const r=await fetch(url,{credentials:'same-origin',redirect:'error',signal:controller.signal,cache:'no-store'});
+      const target=new URL(url,location.origin);
+      if (target.origin!==location.origin || target.username || target.password) throw Error('Unexpected MAL address');
+      const r=await fetch(target.href,{mode:'same-origin',credentials:'same-origin',redirect:'error',signal:controller.signal,cache:'no-store'});
       if (!r.ok) throw new Error('List request failed');
       return await r[format]();
     } finally {
@@ -3957,6 +3959,9 @@
     }
     return [...found.values()];
   }
+  function nativeGate(doc=document) {
+    return !!doc.querySelector('#challenge-form, #challenge-running, #cf-wrapper, form input[type="password"], #loginForm, input[autocomplete="current-password"]');
+  }
   function animeInfo() {
     const id=Number(anime[1]);
     const canonical=document.querySelector('link[rel~="canonical"]')?.getAttribute('href');
@@ -3964,7 +3969,7 @@
     const identity=[canonical,meta('url')].filter(Boolean).map(animePath);
     const valid=p=>new RegExp('^/anime/'+id+'(?:/[^/]+)?$').test(p);
     if (!identity.every(valid)) return null;
-    if (document.querySelector('#challenge-form, #challenge-running, #cf-wrapper, #loginForm input[type="password"]')) return null;
+    if (nativeGate()) return null;
     const content=document.querySelector('#content') || document.querySelector('main') || document.body;
     const sidebar=content.querySelector('.leftside') || content;
     const titleNode=document.querySelector('h1.title-name,[itemprop="name"] h1,.h1-title h1');
@@ -3979,7 +3984,7 @@
     const summary=(text(desc) || str(schema?.description) || meta('description')).replace(/\s*\[Written by MAL Rewrite\]$/i,'');
     if (!title || !summary && !covers(cover).length) return null;
     if (!identity.length && !schema && !(titleNode && desc && sidebar.querySelector('img[itemprop="image"]'))) return null;
-    if (!titleNode && !schema && !desc && !covers(cover).length) return null;
+    if (!schema && !desc && !sidebar.querySelector('img[itemprop="image"],a[href$="/pics"] img,[itemprop="ratingValue"]')) return null;
     const tab=[...content.querySelectorAll('a[href*="/characters"],a[href*="/video"]')]
       .map(a=>safePath(a).replace(/\/(?:characters|video)\/?$/,'')).find(p=>valid(p) && p.split('/').length===4);
     const base=identity.find(p=>p.split('/').length===4) || tab || animePath(location.href);
@@ -4111,7 +4116,7 @@
     }
     return rows.length || voices.length?{title,sub,portrait,rows,links,voices}:null;
   }
-  function creditHighlights(header,rows,voices) {
+  function creditHighlights(header,rows,voices,choose) {
     const actor=person[1]==='people';
     const from=animePath(document.referrer).match(/^\/(anime|character|people)\/(\d+)(?:\/|$)/);
     const ref=from?'/'+from[1]+'/'+Number(from[2]):'';
@@ -4120,12 +4125,7 @@
     if (linked?.length) {
       const multiple=actor && linked.length>1;
       const pick=linked[0],origin=multiple && pick.role?.url===ref?pick.role:pick;
-      const trail=multiple?action('',()=>{
-        const query=$('.catalog-filter input');
-        query.value=query.value===origin.title?'':origin.title;
-        query.oninput();query.focus({preventScroll:true});
-        trail.setAttribute('aria-pressed',String(!!query.value));
-      },'credit-trail'):anchor(pick.url,'','credit-trail');
+      const trail=multiple?action('',()=>choose(linked,origin.title),'credit-trail'):anchor(pick.url,'','credit-trail');
       if (origin.images.length) trail.append(poster(origin));
       const line=make('span','');
       if (multiple) {
@@ -4152,6 +4152,7 @@
     header.append(wall);
   }
   function mountCatalog() {
+    if (nativeGate()) return;
     const content=document.querySelector('#content') || document.querySelector('main');
     const data=content && catalogData(content);
     if (!data) return;
@@ -4184,7 +4185,12 @@
       label.append(menu,select);if (pager.childElementCount) label.append(pager);
     }
     header.append(label);page.append(header);
-    if (person) creditHighlights(header,rows,voices);
+    let exactRoles=null;
+    if (person) creditHighlights(header,rows,voices,(linked,title)=>{
+      exactRoles=exactRoles?null:new Set(linked);
+      query.value=exactRoles?title:'';
+      limit=60;draw();query.focus({preventScroll:true});
+    });
     if (voices.length) {
       const shelf=channelRail({label:t('Voice actors','Seslendirenler'),rows:voices},'voices');
       shelf.classList.add('credit-voices');page.append(shelf);
@@ -4210,8 +4216,8 @@
     function draw() {
       const q=fold(query.value);
       const trail=header.querySelector('button.credit-trail');
-      if (trail) trail.setAttribute('aria-pressed',String(!!q && q===fold(text(trail.querySelector('b')))));
-      const selected=rows.filter(r=>(!group.value || r.group===group.value) && (!genres.value || r.genres.includes(genres.value)) &&
+      if (trail) trail.setAttribute('aria-pressed',String(!!exactRoles));
+      const selected=exactRoles?rows.filter(r=>exactRoles.has(r)):rows.filter(r=>(!group.value || r.group===group.value) && (!genres.value || r.genres.includes(genres.value)) &&
         (!q || (r.search || fold(r.title+' '+r.sub)).includes(q)));
       count.textContent=selected.length?fmt.format(selected.length)+' / '+fmt.format(rows.length):t('No matches','Eşleşme yok');
       const nodes=[];
@@ -4244,7 +4250,7 @@
           if (Number.isInteger(pos) && el.options[pos]) el.selectedIndex=pos;
         }
       }
-      group.onchange=genres.onchange=query.oninput=()=>{limit=60;draw();};
+      group.onchange=genres.onchange=query.oninput=()=>{exactRoles=null;limit=60;draw();};
       draw();
     }
     ctx.index([...rows,...voices,...rows.map(r=>r.role).filter(Boolean)]);
@@ -4271,7 +4277,7 @@
         const tmp=document.createElement('template');tmp.innerHTML=html;
         const doc=tmp.content;
         const og=doc.querySelector('meta[property="og:url"]')?.content;
-        if (og && animePath(og)!==route.split('?')[0]) throw Error();
+        if (nativeGate(doc) || og && animePath(og)!==route.split('?')[0]) throw Error();
         if (!consume(doc.querySelector('#content') || doc)) throw Error();
       }).catch(()=>{
         if (!task.signal.aborted) {
@@ -4398,6 +4404,8 @@
         full=true;cast=all;
         ctx.index(cast.flatMap(r=>[r,...r.voices]));
         const langs=[...new Set(cast.flatMap(r=>r.voices.map(v=>v.lang)))].sort();
+        const allLanguages=make('option','',t('All languages','Tüm diller'));
+        allLanguages.value='';language.append(allLanguages);
         for (const l of langs) {const op=make('option','',l);op.value=l;language.append(op);}
         if (langs.includes('Japanese')) language.value='Japanese';
         language.hidden=!langs.length;query.hidden=false;extend.hidden=true;rail.hidden=true;
@@ -4429,7 +4437,7 @@
           grid.append(item);
         }
         more.hidden=!full || count<=limit;
-        note.textContent=!full?'':count?fmt.format(count)+t(' roles',' rol'):t('No matches. Try another name or language.','Eşleşme yok. Başka bir ad veya dil dene.');
+        note.textContent=!full?'':count?fmt.format(count)+' / '+fmt.format(cast.length)+t(' roles',' rol'):t('No matches. Try another name or language.','Eşleşme yok. Başka bir ad veya dil dene.');
       }
       language.onchange=query.oninput=()=>{limit=18;drawCast();};
       drawCast();
@@ -4729,13 +4737,18 @@
     if (catalog) mountCatalog();
     else if (anime) {
       let data=animeInfo();
-      if (!data && !expired && document.querySelector('#content:empty, main[aria-busy="true"], [data-page="anime"]')) {
+      const shell=document.querySelector('#content:empty, main[aria-busy="true"], [data-page="anime"]');
+      if (shell && !expired && !nativeGate() && (!data || !shell.childElementCount || shell.getAttribute('aria-busy')==='true')) {
         // Some renderers populate the title after DOMContentLoaded. A brief,
         // bounded wait for a real page shell avoids covering login/error screens.
         await new Promise(resolve=>{
-          const done=()=>{clearTimeout(timer);observer.disconnect();resolve();};
+          let settle;
+          const done=()=>{clearTimeout(settle);clearTimeout(timer);observer.disconnect();resolve();};
           const observer=new MutationObserver(()=>{
-            if (hasDialog() || document.querySelector('[itemprop="description"], img[itemprop="image"]')) done();
+            if (hasDialog() || nativeGate()) return done();
+            if (document.querySelector('[itemprop="description"], img[itemprop="image"], .synopsis, .detail-characters-list')) {
+              clearTimeout(settle);settle=setTimeout(done,80);
+            }
           });
           const timer=setTimeout(done,650);
           observer.observe(document.body,{subtree:true,childList:true});

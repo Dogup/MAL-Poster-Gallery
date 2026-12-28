@@ -6,7 +6,7 @@
 
 ## From poster to cast
 
-Open [Hunter x Hunter (2011)](https://myanimelist.net/anime/11061) to try the new anime view. Hover a portrait to see who voices the character, then choose it to jump to the cast. **Full cast & dubs** lets you switch language and search by name.
+Open [Hunter x Hunter (2011)](https://myanimelist.net/anime/11061) to try the new anime view. Hover a portrait to see who voices the character, then choose it to jump to the cast. **Full cast & dubs** lets you switch language and search by name. Choose **All languages** to include characters with no voice actor listed.
 
 ![The cast panels expand on hover, followed by voice actors and similar anime](docs/anime.gif)
 

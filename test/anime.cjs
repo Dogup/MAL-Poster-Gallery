@@ -89,7 +89,7 @@ async function main(){
   assert.equal(await Q('.credit-voices a').count(),2);assert(!(await Q('#app').innerText()).includes('Secret'));
   await native(mal+'/character/2/Actor/pics');await native(mal+'/people/31/Actor/news');
   console.log('OK · same-show roles, multiple actors, hidden spoilers and native subpages');
-  html=hero+'<main aria-busy="true"></main><script>setTimeout(()=>document.querySelector("main").innerHTML='+JSON.stringify(body)+',180)</script>';
+  html=hero+'<meta property="og:image" content="https://cdn.myanimelist.net/images/anime/2/25.jpg"><main aria-busy="true"></main><script>setTimeout(()=>document.querySelector("main").innerHTML='+JSON.stringify(body)+',180)</script>';
   await p.goto(url);await visible('.show-hero','Orbit');await visible('.cast-grid','Arc');
   html='<link rel="canonical" href="'+url+'"><meta property="og:title" content="Different template"><meta property="og:image" content="https://cdn.myanimelist.net/images/anime/2/25.jpg"><main><p class="synopsis">Still a story.</p><h2>Characters &amp; Voice Actors</h2><div>'+role+'</div></main>';
   await p.goto(url);await visible('.show-hero','Different template');await visible('.cast-grid','Ray');
@@ -102,6 +102,25 @@ async function main(){
   await Q('.show-player iframe').waitFor({state:'detached'});assert(!await p.evaluate(()=>document.body.inert));
   await p.locator('#qc-cmp2-main').evaluate(el=>el.remove());await visible('.show-copy','Orbit');
   console.log('OK · delayed data, semantic fallbacks, identity guard, broken extra page, consent stops player');
+  html=hero+'<meta property="og:image" content="https://cdn.myanimelist.net/images/anime/2/25.jpg"><form><input type="password"></form>';
+  await native(url);
+  html='<main><div class="seasonal-anime"><h2>'+animeLink(21)+'</h2></div><div id="challenge-form">Verify</div></main>';
+  await native(mal+'/anime/season');
+  html='<base href="https://example.org/">'+hero+body;
+  sub='<div class="detail-characters-list">'+role+'</div>';extra.length=0;
+  await p.goto(url);await click('.cast-load');await visible('.cast-grid.expanded','Arc');
+  assert.deepEqual(extra,[url+'/characters']);
+  html=ce('people',31)+'<table>'+[1,2,3].map(i=>'<tr class="js-people-character"><td>'+animeLink(i)+'</td><td><a href="/character/'+(i===3?3:2)+'">Alex</a></td></tr>').join('')+'</table></div>';
+  await p.goto(mal+'/people/31',{referer:mal+'/character/2/Actor'});await click('button.credit-trail');await visible('.catalog-filter span','2 / 3');
+  assert.equal(await Q('.credit-item').count(),2);
+  await click('button.credit-trail');await visible('.catalog-filter span','3 / 3');
+  console.log('OK · native guards, same-origin fetch with foreign base, duplicate role names');
+  const mute='<table><tr><td><a href="/character/19">'+art('characters')+'</a></td><td><h3>Silent wolf</h3><small>Supporting</small></td></tr></table>';
+  html=hero+body;sub='<div class="detail-characters-list">'+role+mute+'</div>';
+  await p.goto(url);await click('.cast-load');await visible('.cast-note','1 / 2');
+  await Q('.cast-tools select').selectOption({label:'All languages'});
+  await visible('.cast-note','2 / 2');await Q('.cast-tools input').fill('wolf');await visible('.cast-grid','Silent wolf');
+  console.log('OK · unvoiced roles remain searchable in the full cast');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 }
