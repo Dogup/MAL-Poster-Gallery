@@ -217,6 +217,38 @@ async function run(){
     html='<div>Private</div>';await p.goto(base);
     assert.equal(await loc('#mpg-starting').count(),0);assert.equal(await loc('#anime-sahne').count(),0);
     await p.goto(base.replace('/animelist/','/mangalist/'));assert.equal(await loc('#anime-sahne').count(),0);
+    // Only a real root profile gets the poster view. No second list is fetched.
+    {
+      const profile='https://myanimelist.net/profile/test_user';
+      const before=calls.length;
+      html='<div id="content"><div class="content-container">'+
+        '<div class="container-left"><div class="user-profile"><div class="user-image"><img data-src="https://cdn.myanimelist.net/images/userimages/1.jpg"></div>'+
+        '<div class="user-button"><a href="/animelist/test_user">Anime List</a><a href="/mangalist/test_user">Manga List</a></div></div></div>'+
+        '<div class="container-right"><div class="stats anime"><div class="stat-score"><div>Days: 0.7</div><div>Mean Score: 9.00</div></div>'+
+        '<ul class="stats-status"><li><a href="/animelist/test_user?status=2">Completed</a><span>2</span></li></ul>'+
+        '<ul class="stats-data"><li><span>Total Entries</span><span>2</span></li></ul></div>'+
+        '<div id="anime_favorites"><ul class="fav-slide"><li class="btn-fav" title="A &lt;b&gt;story"><a href="/anime/31/Story"><img data-src="https://cdn.myanimelist.net/r/140x220/images/anime/1/31.jpg"></a></li>'+
+        '<li class="btn-fav"><a href="https://example.org/anime/45"><img></a></li></ul></div></div></div></div>';
+      await p.goto(profile);await loc('.profile-view').waitFor();
+      assert.equal(await loc('.profile-view h1').textContent(),'test_user');
+      assert.equal(await loc('.collection-strip a').count(),1);
+      assert.equal(await loc('.collection-strip a').first().getAttribute('aria-label'),'A <b>story');
+      assert.equal(await loc('.status-jump').first().getAttribute('href'),base+'?status=2');
+      assert.equal(await loc('#open-anime').getAttribute('href'),base);
+      assert.equal(calls.length,before);
+      await p.setViewportSize({width:320,height:700});
+      assert(await loc('#scroll').evaluate(el=>el.scrollWidth<=el.clientWidth));
+      await p.keyboard.press('Escape');assert.equal(await p.evaluate(()=>document.body.inert),false);
+      await click('#resume');await loc('.profile-view').waitFor();
+      for (const suffix of ['/statistics','/favorites','#lastcomment','?show=comments']) {
+        await p.goto('about:blank');await p.goto(profile+suffix);
+        assert.equal(await loc('#anime-sahne').count(),0);
+      }
+      html='<p>Restricted</p>';await p.goto(profile);
+      assert.equal(await loc('#anime-sahne').count(),0);
+      await p.setViewportSize({width:1280,height:800});
+      console.log('OK · profile, native return, title escaping, status links, narrow viewport and profile scope');
+    }
     // The toolbar must route to the signed-in user rather than the page owner.
     const worker=browser.serviceWorkers()[0] || await browser.waitForEvent('serviceworker');
     const launch=async body=>{
@@ -627,7 +659,9 @@ async function run(){
     assert.equal(await loc('.slide.gilded').count(),2);
     await click('#stage-heart');await loc('#undo').waitFor();
     assert.equal(await loc('.slide.gilded').count(),1);
+    await loc('.slide.shedding').waitFor();
     await click('#undo');await loc('.slide.gilded').nth(1).waitFor();
+    assert.equal(await loc('.shedding,.gold-dust').count(),0);
     console.log('OK · finish rules, live score on shelf, last episode, independent shelf order and frame sync');
     html=markup(Array.from({length:24},(_,i)=>({...row(i+1),anime_image_path:'https://cdn.myanimelist.net/images/anime/1/31.jpg'})));
     await p.goto(base);await count(24);
@@ -675,6 +709,14 @@ async function run(){
     assert.equal(await loc('.inlay,.settling,.summon-canvas').count(),0);
     await loc('.tile .gilded.lit .rune-field').first().waitFor();
     assert.equal(await loc('.tile .rune-field path').count(),7);
+    await loc('.poster').first().hover();await heartAt(0).click();
+    await loc('.shedding .gold-dust').waitFor();
+    assert.equal(await heartAt(0).getAttribute('aria-pressed'),'false');
+    assert.equal(await loc('.shedding .rune-field path').count(),7);
+    await loc('.shedding').waitFor({state:'detached'});
+    assert.equal(await loc('.gold-dust,.rune-field,.filigree').count(),0);
+    await click('#undo');await loc('.tile .gilded').waitFor();
+    assert.equal(await loc('.summoning').count(),0);
     await loc('.poster').nth(1).hover();await heartAt(1).click();
     await loc('.summoning').waitFor();await heartAt(1).click();
     await loc('.summoning').waitFor({state:'detached'});
@@ -688,6 +730,22 @@ async function run(){
     assert.equal(await loc('.summoning').count(),0);
     console.log('OK · summon on add, remove, undo, switch cover and reduced motion');
     await p.emulateMedia({reducedMotion:'no-preference'});
+    // A shelf can include favorites that do not occur on the current list.
+    html=markup([row(99999)]);
+    await p.goto(base);await count(1);await click('#saved');
+    const beforeMove=await worker.evaluate(()=>chrome.storage.local.get('mpg.order.shelf'));
+    const firstHeart=loc('.tile .like').first();
+    const secondHeart=loc('.tile .like').nth(1);
+    await loc('.tile').first().hover();await firstHeart.click();await loc('.shedding').waitFor();
+    assert.equal(await firstHeart.getAttribute('aria-pressed'),'false');
+    await firstHeart.focus();await p.keyboard.press('Shift+ArrowRight');
+    assert.deepEqual(await worker.evaluate(()=>chrome.storage.local.get('mpg.order.shelf')),beforeMove);
+    await loc('.tile').nth(1).hover();await secondHeart.click();
+    await loc('.tile').nth(1).locator('.shedding .gold-dust').waitFor();
+    await click('#undo');await loc('.shedding').waitFor({state:'detached'});
+    assert.equal(await loc('.gold-dust').count(),0);
+    console.log('OK · shelf removal, immediate heart, protected order, consecutive removal and undo');
+    html=markup(Array.from({length:24},(_,i)=>({...row(i+1),anime_image_path:'https://cdn.myanimelist.net/images/anime/1/31.jpg'})));
     // Transfer implicit touch capture from the artwork to the reel itself.
     await p.setViewportSize({width:390,height:780});
     await p.goto(base);await count(24);await click('#mode');

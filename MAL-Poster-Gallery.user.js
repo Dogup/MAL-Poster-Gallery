@@ -1,14 +1,16 @@
 // ==UserScript==
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
-// @description  Browse anime posters, save favorites and find similar shows on any MyAnimeList list you can view.
-// @version      1.8.1
+// @description  Explore MyAnimeList profiles and anime lists, compare ratings and save favorite posters locally.
+// @version      1.9.0
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
 // @supportURL   https://github.com/Dogup/MAL-Poster-Gallery/issues
 // @match        https://myanimelist.net/animelist/*
 // @match        https://www.myanimelist.net/animelist/*
+// @match        https://myanimelist.net/profile/*
+// @match        https://www.myanimelist.net/profile/*
 // @run-at       document-start
 // @noframes
 // @grant        none
@@ -17,7 +19,8 @@
 (async () => {
   'use strict';
   const match = location.pathname.match(/^\/animelist\/([a-zA-Z0-9_-]+)\/?$/i);
-  if (!match || window.top !== window || document.getElementById('anime-sahne')) return;
+  const profile=!location.hash && !location.search && location.pathname.match(/^\/profile\/([a-zA-Z0-9_-]+)\/?$/i);
+  if ((!match && !profile) || window.top !== window || document.getElementById('anime-sahne')) return;
   if (document.getElementById('mpg-starting')) return;
   const dialogSelector='#qc-cmp2-main [role="dialog"], .qc-cmp-cleanslate [role="dialog"], .fc-consent-root [role="dialog"], dialog[open]:modal';
   const hasDialog=()=>!!document.querySelector(dialogSelector)?.getClientRects().length;
@@ -45,7 +48,7 @@
       const html=document.documentElement;
       if (html && !expired && !curtain.isConnected) html.append(curtain);
       if (!expired && hasDialog()) { expired=true; uncover(); }
-      const data=document.querySelector('table.list-table[data-items]');
+      const data=profile?null:document.querySelector('table.list-table[data-items]');
       if (!data && document.readyState==='loading') return;
       observer.disconnect();
       document.removeEventListener('readystatechange',check);
@@ -55,7 +58,7 @@
     document.addEventListener('readystatechange',check);
     check();
   });
-  if (!document.body || (!table && !document.querySelector('#list_surround, #list-container .list-table'))) {
+  if (!document.body || (!profile && !table && !document.querySelector('#list_surround, #list-container .list-table'))) {
     uncover();
     return;
   }
@@ -66,7 +69,7 @@
   const t=(en,turkish)=>tr?turkish:en;
   const labels = tr ? { 7:'Tümü', 1:'İzleniyor', 2:'Tamamlandı', 3:'Beklemede', 4:'Bırakıldı', 6:'Planlandı' } :
     { 7:'All', 1:'Watching', 2:'Completed', 3:'On hold', 4:'Dropped', 6:'Plan to watch' };
-  const owner = document.body.dataset.ownerName || match[1];
+  const owner = profile ? profile[1] : document.body.dataset.ownerName || match[1];
   const params = new URLSearchParams(location.search);
   const status = Number(params.get('status'));
   const states = [7,1,2,3,4,6];
@@ -256,10 +259,10 @@
           <span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 1.8.1</small>
+          <small id="version">MAL Poster Gallery · 1.9.0</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
-          <label class="size" id="summon-setting">${t('Summon new favorites','Favoriye ekleme animasyonu')}<input id="summon" type="checkbox"></label>
+          <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
           <label class="size">${t('Floating runes','Uçuşan rünler')}<input id="runes" type="checkbox"></label>
           <label class="size">${t('Dial clicks in focus view','Odak görünümünde tık sesi')}<input id="clicks" type="checkbox"></label>
           <small id="motion-info" hidden>${t('Your system prefers less motion. These switches only affect the gallery.','Sistemde hareket azaltma açık. Bu seçimler yalnızca galeriyi etkiler.')}</small>
@@ -348,6 +351,7 @@
         </section>
         <div class="empty" hidden>${icon('stack')}<h2></h2><p></p><button class="reset">${t('Show all','Tümünü göster')}</button></div>
       </div>
+      <small class="signature" aria-label="byDogukan">byDogukan</small>
       <div class="sr" role="status" aria-live="polite"></div>
     </main>
     <button id="resume" hidden>${icon('logo')} ${t('Back to gallery','Galeriye dön')}</button>`;
@@ -694,7 +698,7 @@
     });
   }
   function movePoster(from,to,keyboard=false) {
-    if (from===to || !shown[from] || !shown[to] || fixedOrder()) return;
+    if (from===to || !shown[from] || !shown[to] || fixedOrder() || (state.saved && release)) return;
     if (!state.saved && (loading || partial || skipped)) {
       message(t('Load the full list before rearranging.','Sıralamadan önce listenin tamamını yükle.'));
       return;
@@ -906,7 +910,7 @@
   }
   function favoriteChanged() {
     paintFavorites();
-    if (state.saved) refresh();
+    if (state.saved && !release) refresh();
   }
   async function loadFavorites() {
     try {
@@ -1039,7 +1043,7 @@
     $('#saved span').textContent=favorites.size?fmt.format(favorites.size):'';
     for (const heart of root.querySelectorAll('[data-favorite]')) {
       const id=Number(heart.dataset.favorite);
-      const row=items.get(id) || favorites.get(id);
+      const row=items.get(id) || favorites.get(id) || (state.saved && shown.find(r=>r.id===id));
       if (row) markHeart(heart,row);
       const face=heart.closest('.tile')?.querySelector('.frame');
       if (face) updateRim(face,id);
@@ -1048,6 +1052,8 @@
   async function writeFavorite(row,record,restoring=false) {
     if (!row || pendingWrites.has(row.id)) return;
     const key=prefix+row.id;
+    const departing=record?null:favoriteFace(row.id);
+    if (departing) removing.add(departing);
     pendingWrites.add(row.id);
     try {
       if (restoring) {
@@ -1064,9 +1070,12 @@
         else await storeAPI.remove(key);
       } else if (record) localStorage.setItem(key,JSON.stringify(record));
       else localStorage.removeItem(key);
-    } catch (error) { storageFailure(error); return; }
-    finally { pendingWrites.delete(row.id); }
+    } catch (error) {
+      if (departing) removing.delete(departing);
+      storageFailure(error);return;
+    } finally { pendingWrites.delete(row.id); }
     if (acceptRecord(key,record)) favoriteChanged();
+    if (departing) removing.delete(departing);
     if (!record) {
       const original=publicRecord(row);
       message(t('Removed from favorites','Favorilerden çıkarıldı'),()=>writeFavorite(row,original,true));
@@ -1280,6 +1289,11 @@
   });
   function updateRim(face,id) {
     const on=favorites.has(id);
+    if (release?.face===face) {
+      if (!on) return;
+      endRelease();
+    }
+    if (!on && removing.delete(face)) releaseGold(face,id);
     face.classList.toggle('gilded',on);
     if (on) {
       rimObserver.observe(face);
@@ -1301,6 +1315,7 @@
     } else {
       if (ritual?.face===face) endSummon();
       rimObserver.unobserve(face);
+      if (release?.face===face) return;
       face.querySelector('.rune-field')?.remove();
       face.querySelector('.filigree')?.remove();
     }
@@ -1693,7 +1708,7 @@
     $('#glass-setting').hidden=!enabled;
     $('#summon-setting').hidden=!enabled;
     $('#summon').checked=enabled && preferences.summon!=='off';
-    if (!$('#summon').checked) endSummon();
+    if (!$('#summon').checked) {endSummon();endRelease();}
     app.classList.toggle('rune-light',enabled && motionEnabled('runes'));
     $('#runes').checked=motionEnabled('runes');
     $('#clicks').checked=['on','allow'].includes(preferences.clicks);
@@ -1716,6 +1731,7 @@
     } catch { message(t('Saved for this page only','Yalnızca bu sayfa için geçerli')); }
   }
   function pointerLight(e,enter=false) {
+    if (release && (state.focus || active?.contains(release.face))) return;
     if (drag?.preview || dial?.moving || (ritual && (state.focus || active?.contains(ritual.face)))) return;
     if (e.pointerType!=='mouse' || app.classList.contains('still')) return;
     if (state.focus ? !e.target.closest('.slide[data-distance="0"]') : !active) return;
@@ -1835,7 +1851,7 @@
     }
   }
   function render(reset,previousRows=[]) {
-    stopDial();endSummon();
+    stopDial();endSummon();endRelease();
     hideActive();
     const y=reset?0:scroller.scrollTop;
     app.classList.toggle('large',state.large);
@@ -1866,6 +1882,104 @@
     }
     scheduleSky();
   }
+  // The storage notification can arrive before remove() resolves. Only the
+  // face clicked in this tab should release its gold, never a synced change.
+  const removing=new WeakSet();
+  let release=null;
+  function favoriteFace(id) {
+    return state.focus?$('.slide[data-distance="0"][data-id="'+id+'"]'):$('.tile[data-id="'+id+'"] .frame');
+  }
+  function endRelease() {
+    if (!release) return;
+    const {face,canvas,frameId}=release;
+    release=null;
+    cancelAnimationFrame(frameId);
+    canvas.remove();
+    face.classList.remove('shedding','lit');
+    face.querySelector('.rune-field')?.remove();
+    face.querySelector('.filigree')?.remove();
+    // The heart and counter changed immediately. The shelf keeps the poster
+    // in its slot only while the gold is falling away.
+    if (state.saved) queueMicrotask(()=>{
+      if (state.saved && !release && shown.some(r=>!favorites.has(r.id))) refresh();
+    });
+  }
+  function releaseGold(face,id) {
+    if (!$('#summon').checked || document.hidden || app.hidden || !face.isConnected || face!==favoriteFace(id)) return;
+    if (ritual?.face===face && !face.classList.contains('settling')) return;
+    endSummon();endRelease();
+    if (frame===face || active?.contains(face)) stopShine();
+    if (state.saved) cancelDrag();
+    const w=face.clientWidth,h=face.clientHeight;
+    if (!w || !h) return;
+    const canvas=make('canvas','gold-dust'),ctx=canvas.getContext('2d');
+    if (!ctx) return;
+    const pad=64,scale=Math.min(2,devicePixelRatio,920/(h+2*pad));
+    canvas.width=Math.round((w+2*pad)*scale);canvas.height=Math.round((h+2*pad)*scale);
+    canvas.setAttribute('aria-hidden','true');
+    canvas.style.inset=-pad+'px';
+    canvas.style.width='calc(100% + '+2*pad+'px)';
+    canvas.style.height='calc(100% + '+2*pad+'px)';
+    ctx.setTransform(scale,0,0,scale,pad*scale,pad*scale);
+    const flecks=[];
+    // Strands break at the midpoint of each edge. Small cut pieces from
+    // the engraved corners linger a little longer than the fine dust.
+    const gold=['#fff3be','#ffd473','#ed992d','#ffc14c','#fffade'];
+    for (let edge=0;edge<4;edge++) {
+      const horizontal=edge%2===0,sign=edge<2?-1:1;
+      const count=Math.round(Math.min(78,(horizontal?w:h)/5))+12;
+      for (let i=0;i<count;i++) {
+        const corner=i<12;
+        const u=corner?(i%2?1:0)+(i%2?-1:1)*Math.random()*.14:(i-12+Math.random())/(count-12);
+        const inset=corner?2+Math.random()*.082*w:1;
+        const x=horizontal?u*w:sign<0?inset:w-inset;
+        const y=horizontal?(sign<0?inset:h-inset):u*h;
+        const spread=8+Math.random()*35,drift=30*(Math.random()-.5);
+        flecks.push({x,y,at:.03+.43*Math.abs(2*u-1)+Math.random()*.09,
+          dx:horizontal?drift:sign*spread,dy:horizontal?sign*spread*.74:drift,
+          life:.54+Math.random()*.4,turn:Math.random()*6.28,spin:Math.random()*7-3.5,
+          tint:gold[i%gold.length],size:(corner?1.6:.65)+Math.random()*1.45,bright:i%9===0});
+      }
+    }
+    face.classList.add('shedding');
+    face.append(canvas);
+    const effect=release={face,canvas,frameId:0};
+    const start=performance.now();
+    let last=-Infinity;
+    function scatter(now) {
+      if (release!==effect) return;
+      const t=(now-start)/1000;
+      if (t>=1.5 || !face.isConnected || document.hidden || app.hidden) {endRelease();return;}
+      effect.frameId=requestAnimationFrame(scatter);
+      if (now-last<11) return;
+      last=now;
+      ctx.clearRect(-pad,-pad,w+2*pad,h+2*pad);
+      for (const p of flecks) {
+        const u=(t-p.at)/p.life;
+        if (u<0 || u>=1) continue;
+        const motion=u*(2-u),glint=Math.sin(Math.PI*u);
+        const x=p.x+p.dx*motion+glint*5*Math.sin(p.turn+u*4);
+        const y=p.y+p.dy*motion-u*(12+13*glint);
+        const angle=p.turn+p.spin*u, radius=p.size*(1-.67*u);
+        const a=Math.cos(angle)*radius,b=Math.sin(angle)*radius;
+        const alpha=Math.min(1,u*10)*(1-smooth((u-.28)/.72));
+        ctx.globalAlpha=alpha;
+        ctx.fillStyle=p.tint;
+        ctx.beginPath();
+        ctx.moveTo(x+a*1.8,y+b*1.8);ctx.lineTo(x-b*.74,y+a*.74);
+        ctx.lineTo(x-a*1.8,y-b*1.8);ctx.lineTo(x+b*.74,y-a*.74);
+        ctx.fill();
+        if (p.bright) {
+          ctx.globalAlpha=alpha*glint*.72;
+          ctx.fillStyle='#ffe49b';
+          ctx.fillRect(x-.48,y-4*radius,.96,8*radius);
+          ctx.fillRect(x-2.6*radius,y-.48,5.2*radius,.96);
+        }
+      }
+    }
+    effect.frameId=requestAnimationFrame(scatter);
+  }
+
   // A favorite burns away along a rough front, then reappears from the seal.
   // Only the small procedural mask is ever read. The cover stays write-only.
   // Seconds on one timeline. The corner strokes start while the last embers
@@ -1956,10 +2070,10 @@
     ctx.fillStyle='#fff6c3';ctx.fill();ctx.restore();
   }
   function summonFavorite(id) {
-    const face=state.focus?$('.slide[data-distance="0"][data-id="'+id+'"]'):$('.tile[data-id="'+id+'"] .frame');
+    const face=favoriteFace(id);
     const art=face?.querySelector('.art.ready');
     if (!art?.naturalWidth || !$('#summon').checked || document.hidden || !face.clientWidth || !favorites.has(id)) return;
-    endSummon();
+    endSummon();endRelease();
     stopShine();
     const canvas=make('canvas','summon-canvas'),ctx=canvas.getContext('2d');
     const buffer=document.createElement('canvas'),paint=buffer.getContext('2d');
@@ -2171,7 +2285,7 @@
   document.addEventListener('visibilitychange',stopDial);
   function showStage(turning=false) {
     if (!turning) stopDial();
-    endSummon();
+    endSummon();endRelease();
     ticks.hidden=shown.length<2;
     const row=shown[state.index];
     if (!row) return;
@@ -2322,7 +2436,7 @@
     aimDrag(d);
   }
   function startDrag(d) {
-    endSummon();hideActive();
+    endSummon();endRelease();hideActive();
     suppressClick=true;
     grid.setPointerCapture(d.pointer);
     d.preview=make('div','carry');
@@ -2344,7 +2458,7 @@
     suppressClick=false;
     if (!e.isPrimary || e.pointerType!=='mouse' || e.button!==0 || e.altKey || e.ctrlKey || e.metaKey) return;
     const tile=e.target.closest('.poster')?.closest('.tile');
-    if (!tile || fixedOrder() || shown.length<2) return;
+    if (!tile || fixedOrder() || shown.length<2 || (state.saved && release)) return;
     drag={tile,pointer:e.pointerId,x:e.clientX,y:e.clientY,over:null};
   },true);
   root.addEventListener('click',e=>{
@@ -2448,9 +2562,9 @@
       hideActive();
     }
     app.hidden=!open;
-    if (!open) {cancelDrag();stopDial();endSummon();}
+    if (!open) {cancelDrag();stopDial();endSummon();endRelease();}
     scheduleSky();
-    if(open) { scroller.focus({preventScroll:true}); requestAnimationFrame(fillViewport); }
+    if(open) { scroller.focus({preventScroll:true}); if (!profile) requestAnimationFrame(fillViewport); }
     else if (!blocked) $('#resume').focus({preventScroll:true});
   }
   function mount() {
@@ -2467,6 +2581,7 @@
     window.addEventListener('resize',clearGlass);
     document.addEventListener('visibilitychange',clearGlass);
     document.addEventListener('visibilitychange',endSummon);
+    document.addEventListener('visibilitychange',endRelease);
     scroller.addEventListener('scroll',clearGlass,{passive:true});
     for (const opt of $('#sort').options) {
       if (['native','personal','recent','match','duet'].includes(opt.value)) continue;
@@ -2556,6 +2671,9 @@
       touch=null;
     };
     refresh(true);
+    attachGallery();
+  }
+  function attachGallery() {
     app.hidden=true;
     document.documentElement.append(host);
     let pending=false;
@@ -2570,7 +2688,213 @@
     observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','role','hidden','aria-hidden','style','class']});
     syncVisibility();
   }
-  try { await loadOrders(); await start(); } finally { uncover(); }
+  // Build a read-only profile from MAL's own markup. Keep the original page
+  // intact for account actions, custom bios, messages and comments.
+  function mountProfile() {
+    const pane=document.querySelector('#content .content-container');
+    const left=pane?.querySelector('.container-left .user-profile');
+    const right=pane?.querySelector('.container-right');
+    if (!left || !right || location.hash || location.search) return;
+    const text=node=>node?.textContent?.replace(/\s+/g,' ').trim() || '';
+    const listPath=kind=>'/'+kind+'list/'+owner;
+    const safePath=a=>{
+      try {
+        const url=new URL(a.getAttribute('href'),location.origin);
+        if (url.origin===location.origin && !url.username && !url.password) return url.pathname;
+      } catch { /* Ignore missing links. */ }
+      return '';
+    };
+    const available=['anime','manga'].filter(kind=>[...left.querySelectorAll('.user-button a[href]')].some(a=>
+      safePath(a).replace(/\/$/,'').toLowerCase()===listPath(kind).toLowerCase()));
+    if (!available.length) return;
+    const anchor=(path,label,cls='')=>{
+      const a=make('a',cls,label);a.href=location.origin+path;return a;
+    };
+    const picture=(image,kind)=>{
+      if (!image) return [];
+      for (const src of [image.dataset.src,image.getAttribute('src')]) {
+        if (!src) continue;
+        try {
+          const url=new URL(src,location.origin);
+          if (url.origin!=='https://cdn.myanimelist.net' || url.username || url.password) continue;
+          if (kind==='anime') {
+            const versions=covers(url.href);
+            if (versions.length) return versions;
+          } else if (/^\/(?:images|r\/\d+x\d+\/images|s\/common\/userimages)\//.test(url.pathname)) return [url.href];
+        } catch { /* Try the fallback source. */ }
+      }
+      return [];
+    };
+    const entry=(a,kind)=>{
+      if (!a) return null;
+      const path=safePath(a);
+      const parts=path.match(/^\/(anime|manga|character|people|anime\/producer)\/(\d+)(?:\/|$)/);
+      if (!parts || parts[1]!==kind) return null;
+      const image=a.querySelector('img');
+      const name=str(a.closest('.btn-fav')?.title) || text(a.querySelector('.title')) || str(image?.alt) || text(a.parentElement.querySelector('.data > a'));
+      if (!name) return null;
+      return {url:'/'+kind+'/'+parts[2],title:name,images:picture(image,kind),sub:text(a.querySelector('.users'))};
+    };
+    app.classList.add('profile-view');
+    app.setAttribute('aria-label',t('MyAnimeList profile','MyAnimeList profili'));
+    const head=$('header');
+    head.innerHTML=`<div class="profile-head"><strong>${icon('logo')} MAL Poster Gallery</strong>
+      <button id="profile-native">${t('Original profile','Orijinal profil')} ${icon('out')}</button></div>`;
+    scroller.replaceChildren();
+    const page=make('div','profile-page');
+    scroller.append(page);
+    const hero=make('section','profile-hero');
+    const identity=make('div','identity');
+    const portrait=make('div','portrait');
+    portrait.innerHTML=icon('logo');
+    const photo=picture(left.querySelector('.user-image img'));
+    if (photo.length) portrait.append(poster({images:photo},true));
+    const bio=make('div','profile-name');
+    bio.append(make('h1','',owner));
+    const links=make('div','profile-links');
+    for (const kind of available) {
+      const a=anchor(listPath(kind),kind==='anime'?t('Anime list','Anime listesi'):t('Manga list','Manga listesi'));
+      a.id='open-'+kind;a.insertAdjacentHTML('beforeend',icon('right'));links.append(a);
+    }
+    bio.append(links);identity.append(portrait,bio);hero.append(identity);
+    page.append(hero);
+    const dashboard=make('div','activity-summary');
+    const metrics=make('div','profile-figures'),statusBar=make('div','profile-bar'),menu=make('div','profile-status');
+    const feed=make('section','recent'),tabs=make('div','profile-tabs');
+    const sectionHead=make('div','section-head');
+    const media=available.filter(k=>right.querySelector('.stats.'+k));
+    const statusName={...labels,1:t('Watching','İzleniyor'),6:t('Planned','Planlandı')};
+    const mediaName={anime:'Anime',manga:'Manga'};
+    const localUpdate=value=>{
+      if (!tr) return value;
+      const words={'Plan to Watch':'Planlandı','Plan to Read':'Planlandı','Watching':'İzleniyor','Reading':'Okunuyor',
+        'On-Hold':'Beklemede','Dropped':'Bırakıldı','Completed':'Tamamlandı','Scored':'Puan','Today':'Bugün','Yesterday':'Dün'};
+      return value.replace(/Plan to Watch|Plan to Read|Watching|Reading|On-Hold|Dropped|Completed|Scored|Today|Yesterday/g,word=>words[word]);
+    };
+    const metric=(name,value)=>{
+      if (!value) return;
+      const node=make('div','');
+      node.append(make('strong','',value),make('span','',name));metrics.append(node);
+    };
+    function showStatsFor(kind) {
+      for (const btn of tabs.children) btn.setAttribute('aria-pressed',String(btn.dataset.media===kind));
+      const section=right.querySelector('.stats.'+kind);
+      const figures=[...section.querySelectorAll('.stats-data li')].map(el=>text(el.lastElementChild));
+      const scores=[...section.querySelectorAll('.stat-score > div')].map(el=>text(el).split(':').at(-1).trim());
+      const manga=kind==='manga';
+      metrics.replaceChildren();menu.replaceChildren();statusBar.replaceChildren();
+      metric(t('Titles','Yapım'),figures[0]);
+      metric(manga?t('Chapters','Bölüm'):t('Episodes','Bölüm'),figures[2]);
+      metric(t('Days','Gün'),scores[0]);
+      metric(t('Mean score','Ort. puan'),scores[1]);
+      for (const a of section.querySelectorAll('.stats-status li a[href]')) {
+        if (safePath(a).toLowerCase()!==listPath(kind).toLowerCase()) continue;
+        const n=Number(new URL(a.getAttribute('href'),location.origin).searchParams.get('status'));
+        if (![1,2,3,4,6].includes(n)) continue;
+        const count=text(a.nextElementSibling);
+        if (!count) continue;
+        const label=manga && n===1?t('Reading','Okunuyor'):statusName[n];
+        const jump=anchor(listPath(kind)+'?status='+n,label,'status-jump');
+        jump.dataset.status=n;jump.append(make('b','',count));menu.append(jump);
+        const amount=Number(count.replace(/[^0-9]/g,''));
+        if (amount) {
+          const seg=make('i','');seg.dataset.status=n;seg.style.flexGrow=amount;seg.title=label+' · '+count;
+          statusBar.append(seg);
+        }
+      }
+      statusBar.hidden=!statusBar.childElementCount;
+      feed.replaceChildren();
+      const title=make('div','section-head');
+      title.append(make('h2','',manga?t('Latest manga updates','Son manga güncellemeleri'):t('Latest anime updates','Son anime güncellemeleri')),
+        anchor('/history/'+owner+'/'+kind,t('History','Geçmiş'),'profile-all'));
+      const updates=make('div','recent-items');
+      for (const el of right.querySelectorAll('.updates.'+kind+' .statistics-updates')) {
+        const row=entry(el.querySelector('a.image'),kind);
+        if (!row) continue;
+        const a=anchor(row.url,'','recent-link'),copy=make('span','');
+        const line=text(el.querySelector('.data > .fn-grey2'));
+        copy.append(make('b','',row.title),make('small','',localUpdate(line)),make('time','',localUpdate(text(el.querySelector('.graph-content .fn-grey2')))));
+        a.append(poster(row),copy);updates.append(a);
+      }
+      feed.append(title,updates);feed.hidden=!updates.childElementCount;
+    }
+    if (media.length) {
+      for (const kind of media) {
+        const btn=make('button','',mediaName[kind]);
+        btn.dataset.media=kind;btn.onclick=()=>showStatsFor(kind);tabs.append(btn);
+      }
+      sectionHead.append(tabs,anchor('/profile/'+owner+'/statistics',t('All stats','İstatistikler'),'profile-all'));
+      dashboard.append(sectionHead,metrics,statusBar,menu);hero.append(dashboard);
+      showStatsFor(media[0]);
+    }
+    const groups=[];
+    for (const [key,kind,label] of [
+      ['anime','anime','Anime'],['manga','manga','Manga'],['character','character',t('Characters','Karakterler')],
+      ['person','people',t('People','Kişiler')],['company','anime/producer',t('Studios','Stüdyolar')]
+    ]) {
+      const rows=[...right.querySelectorAll('#'+key+'_favorites .fav-slide > li.btn-fav > a[href]')].map(a=>entry(a,kind)).filter(Boolean);
+      if (rows.length) groups.push({label,rows});
+    }
+    if (groups.length) {
+      const section=make('section','profile-collection'),heading=make('div','section-head');
+      const strip=make('div','collection-strip'),choices=make('div','profile-tabs'),arrows=make('div','strip-controls');
+      arrows.innerHTML=button('strip-prev','left',t('Previous favorites','Önceki favoriler'))+button('strip-next','right',t('Next favorites','Sonraki favoriler'));
+      heading.append(make('h2','',t('Favorites','Favoriler')),choices,anchor('/profile/'+owner+'/favorites',t('View all','Tümü'),'profile-all'),arrows);
+      section.append(heading,strip);page.append(section);
+      const prev=$('#strip-prev'),next=$('#strip-next');
+      const limits=()=>{
+        prev.disabled=strip.scrollLeft<=1;
+        next.disabled=strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-1;
+      };
+      const shift=d=>strip.scrollBy({left:d*Math.max(1,strip.clientWidth-strip.firstElementChild.offsetWidth),
+        behavior:motionEnabled('effects')?'smooth':'instant'});
+      prev.onclick=()=>shift(-1);next.onclick=()=>shift(1);
+      strip.onscroll=limits;
+      new ResizeObserver(limits).observe(strip);
+      function showFavorites(group) {
+        for (const el of choices.children) el.setAttribute('aria-pressed',String(el.dataset.kind===group.label));
+        strip.replaceChildren();strip.scrollLeft=0;
+        group.rows.forEach((row,i)=>{
+          const a=anchor(row.url,'','profile-cover');
+          a.setAttribute('aria-label',row.title);
+          const label=make('span','');
+          label.append(make('b','',row.title));
+          if (row.sub) label.append(make('small','',row.sub));
+          a.append(poster(row,i<5),label);
+          if (!row.images.length) a.classList.add('missing');
+          strip.append(a);
+        });
+        requestAnimationFrame(limits);
+      }
+      for (const group of groups) {
+        const btn=make('button','',group.label);
+        btn.dataset.kind=group.label;
+        btn.append(make('small','',fmt.format(group.rows.length)));
+        btn.onclick=()=>showFavorites(group);choices.append(btn);
+      }
+      showFavorites(groups[0]);
+    }
+    page.append(feed);
+    const native=$('#profile-native');
+    $('#resume').lastChild.textContent=t(' Poster profile',' Afişli profil');
+    const revealProfile=()=>{requested=false;syncVisibility();};
+    native.onclick=revealProfile;
+    $('#resume').onclick=()=>{requested=true;syncVisibility();};
+    window.addEventListener('hashchange',revealProfile);
+    window.addEventListener('keydown',e=>{
+      if (!app.hidden && e.key==='Escape') {e.preventDefault();revealProfile();}
+    });
+    const motion=()=>{app.classList.toggle('still',!motionEnabled('effects'));scheduleSky();};
+    reduceMotion.addEventListener('change',motion);
+    window.addEventListener('resize',scheduleSky);
+    document.addEventListener('visibilitychange',scheduleSky);
+    requested=!nativeFirst;
+    attachGallery();motion();
+  }
+  try {
+    if (profile) mountProfile();
+    else { await loadOrders(); await start(); }
+  } finally { uncover(); }
 
   function styles() {
     return `
@@ -2662,7 +2986,7 @@
     .note {text-align:center;font-size:14px;color:#ffe2c7;padding:0 0 12px}
     .note button {margin-left:8px;padding:6px 12px}
     #scroll {flex:1;min-height:0;overflow:auto;overflow-x:hidden;scrollbar-color:#ffffff55 transparent;scrollbar-width:thin;outline:none;overscroll-behavior:contain;scroll-padding-block:24px}
-    .grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(210px,17vw,325px)),1fr));gap:var(--gap);padding:12px var(--gutter) 70px;max-width:calc(2360px + 2 * var(--gutter));margin:auto}
+    .grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(210px,17vw,325px)),1fr));gap:var(--gap);padding:clamp(17px,1.5vw,33px) var(--gutter) 70px;max-width:calc(2360px + 2 * var(--gutter));margin:auto}
     .large .grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(275px,21vw,410px)),1fr))}
     .poster,.slide {position:relative;aspect-ratio: .707;display:block;min-width:0;isolation:isolate;outline-offset:5px;container-type:inline-size}
     .poster,.frame,.slide {border-radius:5px}
@@ -2672,7 +2996,8 @@
     .frame:after,.slide:after {content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff26;pointer-events:none}
     .active .frame {transform:scale(1.05);box-shadow:0 17px 42px #0008,0 0 0 1.5px #ffffffc9;transition-duration:.22s,.32s}
     .halo,.sheen,.sheen:after {position:absolute;pointer-events:none}
-    .halo {inset:29%;z-index:-1;background:linear-gradient(135deg,#ffcd80,#ff8129 55%,#ffc283);filter:blur(10px);animation:bloom .88s var(--ease) both}
+    .halo {inset:0 -11%;z-index:-1;animation:bloom .88s var(--ease) both;
+      background:radial-gradient(ellipse closest-side,#ffae54 66%,#ff9f476e 83%,transparent 100%)}
     .glints {position:absolute;pointer-events:none;inset:-2.4%;z-index:4}
     .glints i {position:absolute;background:#fff;clip-path:polygon(50% 0,59% 37%,100% 50%,59% 63%,50% 100%,41% 63%,0 50%,41% 37%);animation:twinkle 1.08s ease both}
     .glints i:first-child {width:22px;height:25px;left:72%;top:-11px;animation-delay:.14s}
@@ -2681,7 +3006,7 @@
     @keyframes twinkle {0%{opacity:0;transform:translateY(5px) scale(.1)}42%{opacity:.95;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-8px) scale(.3)}}
     .sheen {inset:-50%;z-index:1;transition:transform .22s var(--ease);background:radial-gradient(ellipse 27% 25% at 50% 50%,#fff8de48,#ffd88216 57%,transparent),linear-gradient(117deg,transparent 42%,#ffe8b819 47%,#ffffff34 49%,#ffd5bf18 52%,transparent 56%);animation:glow .32s ease-out both}
     .sheen:after {content:"";inset:0;background:linear-gradient(118deg,transparent 42%,#fff1ce29 48%,#ffffff08 49%,#ffe9c619 50%,transparent 56%);animation:glance 1.12s var(--ease) both}
-    @keyframes bloom {0%{opacity:0;transform:scale(2.25)}55%{opacity:.56;transform:scale(2.8)}100%{opacity:.32;transform:scale(2.65)}}
+    @keyframes bloom {0%{opacity:0;transform:scaleX(.86)}55%{opacity:.55;transform:scaleX(1.03)}100%{opacity:.32;transform:none}}
     @keyframes glow {from{opacity:0}to{opacity:var(--warmth,.7)}}
     @keyframes glance {from{transform:translateX(-56%)}to{transform:translateX(56%)}}
     .still .active .frame {transform:none}
@@ -2722,7 +3047,7 @@
     @keyframes echo {from{transform:scaleX(0);opacity:0}25%{opacity:.85}to{transform:scaleX(1);opacity:0}}
     /* Brushed copper trim with two narrow travelling highlights. */
     .rim {display:none}
-    .gilded .rim {display:block;position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden;border-radius:inherit;
+    :is(.gilded,.shedding) .rim {display:block;position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden;border-radius:inherit;
       --trim:linear-gradient(115deg,#fff4c9,#ffbd5d 22%,#e58735 55%,#fff1ac);
       background:var(--trim) top/100% 2px,var(--trim) bottom/100% 2px,linear-gradient(#ffedaf,#cb671f) left/2px 100%,linear-gradient(#cc641f,#fff2b5) right/2px 100%;background-repeat:no-repeat}
     .gilded:after {box-shadow:inset 0 0 0 3px #4d230e9c, inset 0 0 14px 2px #ff9e303d}
@@ -2854,12 +3179,14 @@
     .summon-canvas {z-index:3;display:block;transition:opacity .45s ease}
     .settling .summon-canvas {opacity:0}
     /* Four strokes meet halfway along each edge as the seal opens. */
-    #app:not(.still) .summoning.inlay .rim {
+    :is(.summoning.inlay,.shedding) .rim {
       mask:radial-gradient(ellipse at top left,#000 65%,transparent 72%) top left,
            radial-gradient(ellipse at top right,#000 65%,transparent 72%) top right,
            radial-gradient(ellipse at bottom left,#000 65%,transparent 72%) bottom left,
            radial-gradient(ellipse at bottom right,#000 65%,transparent 72%) bottom right;
       mask-repeat:no-repeat;mask-size:60% 60%;
+    }
+    #app:not(.still) .summoning.inlay .rim {
       animation:joinEdges .85s ease-in-out both;animation-delay:0s!important
     }
     @keyframes joinEdges {from{mask-size:0% 0%;opacity:0}40%{opacity:1;filter:brightness(1.6)}to{mask-size:60% 60%;filter:brightness(1)}}
@@ -2868,6 +3195,123 @@
     .inlay .filigree path:last-child {animation:glow .5s .21s ease-out both;--warmth:1}
     @keyframes etch {from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
     @keyframes etchGlow {0%{opacity:0}36%{opacity:1;filter:drop-shadow(0 0 4px #ffad38) brightness(1.5)}}
+    /* Let only the gold escape the bounds of this poster. */
+    .tile:has(.shedding) {z-index:2}
+    .frame.shedding,.slide.shedding {overflow:visible}
+    .shedding :is(.art,.fallback,.info,.rune-field) {border-radius:inherit}
+    .shedding:after {transition:box-shadow .58s ease}
+    .shedding .sheen {display:none}
+    .shedding .gold-dust {position:absolute;z-index:6;pointer-events:none}
+    .shedding .rune-field {animation:runesOut 1.24s ease-out both}
+    @keyframes runesOut {from{opacity:1}to{opacity:0;transform:translateY(-3%)}}
+    .shedding .filigree {animation:fadeGold .57s .13s ease-in both}
+    @keyframes fadeGold {to{opacity:0}}
+    .shedding .filigree path:first-child {stroke-dasharray:1;animation:etch .48s .14s ease-in reverse both}
+    .shedding .rim {animation:shedEdges .56s linear both;animation-delay:0s!important}
+    @keyframes shedEdges {from{mask-size:56% 56%}to{mask-size:0% 0%;opacity:.25}}
+    .profile-view #sky {opacity:.52}
+    .profile-view header {padding:16px var(--gutter);border-bottom:1px solid #ffffff19}
+    .profile-head,.profile-page {max-width:1840px;margin:auto}
+    .profile-head,.profile-head strong,#profile-native,.profile-links,.profile-links a,.section-head,.profile-tabs,.strip-controls,.status-jump,.profile-status {display:flex;align-items:center}
+    .profile-head {justify-content:space-between;gap:10px}
+    .profile-head strong {font-size:17px;letter-spacing:-.035em;gap:9px}
+    .profile-head strong svg {width:34px;height:34px;transform:rotate(-9deg);color:#ffb16b}
+    #profile-native,.strip-controls button {height:37px;border:1px solid #fff3;border-radius:4px;background:#201a16ba}
+    #profile-native {gap:8px;font-weight:600;padding:0 12px;font-size:14px}
+    #profile-native svg,.profile-links svg {width:17px;height:17px}
+    .profile-page {width:calc(100% - 2 * var(--gutter));padding-bottom:55px}
+    .profile-hero {display:flex;align-items:center;gap:4%;padding:clamp(28px,3.8vw,70px) 0;border-bottom:1px solid #f7d3b42b}
+    .identity {display:flex;align-items:center;gap:clamp(18px,2vw,36px);flex:1;min-width:0}
+    .portrait {position:relative;flex:none;width:clamp(140px,14vw,225px);aspect-ratio:1.14;display:grid;place-items:center;overflow:hidden;border-radius:5px;box-shadow:0 12px 42px #0006,0 0 0 1px #ffe3c936;background:#352316}
+    .portrait>svg {width:45%;height:auto;color:#fda95c92}
+    .portrait .art {object-position:50% 40%}
+    .profile-name {min-width:0}
+    .profile-name h1 {font-size:clamp(32px,3.6vw,74px);line-height:1.08;letter-spacing:-.055em;overflow-wrap:anywhere;margin:0 0 22px}
+    .profile-links {gap:8px;flex-wrap:wrap}
+    .profile-links a {gap:10px;font-weight:650;font-size:15px;background:#ffffff15;padding:11px 16px;border-radius:4px}
+    .profile-links a:first-child {background:#ffa14f;color:#211003}
+    .profile-links a:hover {background:#ffcf90;color:#281509}
+    .activity-summary {width:49%;max-width:800px;min-width:0}
+    .profile-figures {display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:12px 0 17px}
+    .profile-figures strong {display:block;letter-spacing:-.035em;font-size:clamp(23px,2.2vw,45px);font-weight:650;line-height:1.25}
+    .profile-figures span,.recent-link time {font-size:13px;color:#d5c6bb}
+    .profile-status {gap:7px 14px;flex-wrap:wrap;justify-content:space-between}
+    .status-jump {gap:5px;font-size:13px;color:#ecdfd4}
+    .status-jump:hover {text-decoration:underline;text-underline-offset:4px}
+    .status-jump:before {content:"";width:7px;height:7px;background:var(--tone);border-radius:1px}
+    .status-jump b {color:white;font-weight:650}
+    .profile-bar {display:flex;overflow:hidden;height:6px;border-radius:2px;margin-bottom:12px}
+    .profile-bar i {min-width:2px;background:var(--tone)}
+    .profile-view [data-status="1"] {--tone:#86d7bb}
+    .profile-view [data-status="2"] {--tone:#ff9d49}
+    .profile-view [data-status="3"] {--tone:#f3d387}
+    .profile-view [data-status="4"] {--tone:#e77a69}
+    .profile-view [data-status="6"] {--tone:#9d9b96}
+    .profile-collection,.recent {margin-top:clamp(22px,2.1vw,38px)}
+    .section-head {gap:clamp(12px,2vw,33px);flex-wrap:wrap}
+    .profile-page h2 {margin:0;letter-spacing:-.04em;font-size:clamp(23px,2vw,36px);font-weight:650}
+    .profile-tabs {flex-wrap:wrap;gap:6px}
+    .profile-tabs button {font-weight:600;font-size:15px;border-radius:4px;color:#e5d8cc;height:36px;padding:0 12px;gap:7px}
+    .profile-tabs button[aria-pressed=true] {background:#ff9d4922;color:#ffb675}
+    .profile-tabs small {font-size:12px;opacity:.92}
+    .profile-all {margin-left:auto;font-size:14px;color:#ffc089;font-weight:600}
+    .profile-all:hover {text-decoration:underline}
+    .strip-controls {gap:6px}
+    .strip-controls button {width:38px}
+    .strip-controls svg {width:18px}
+    .collection-strip {display:flex;gap:var(--gap);padding:20px 0 13px;overflow:auto;scrollbar-width:thin;scrollbar-color:#ca987750 transparent;scroll-snap-type:x proximity}
+    .profile-cover {position:relative;isolation:isolate;overflow:hidden;border-radius:5px;scroll-snap-align:start;background:#30241a;flex:none;width:clamp(156px,14.25vw,284px);aspect-ratio:.707;outline-offset:-4px}
+    .profile-cover .art {transition:opacity .23s,transform .56s var(--ease)}
+    .profile-cover>span {position:absolute;inset:0;padding:9%;display:flex;flex-direction:column;justify-content:end;opacity:0;background:linear-gradient(transparent 20%,#100c0980 55%,#0d0906f7);transition:opacity .26s;overflow-wrap:anywhere}
+    .profile-cover b {font-size:clamp(16px,1.25vw,22px);line-height:1.2;letter-spacing:-.02em;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+    .profile-cover small {color:#ffce97;margin-top:7px}
+    .profile-cover:after {content:"";position:absolute;inset:0;border:1px solid #ffffff26;border-radius:inherit}
+    .profile-cover:is(:hover,:focus-visible,.missing)>span {opacity:1}
+    .profile-view:not(.still) .profile-cover:is(:hover,:focus-visible) .art {transform:scale(1.065)}
+    .profile-cover:is(:hover,:focus-visible):after {border-color:#ffbc71}
+    .still .profile-cover :is(.art,span) {transition:none}
+    .recent-items {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:var(--gap);margin-top:18px}
+    .recent-link {display:flex;gap:15px;align-items:center}
+    .recent-link .art {position:static;width:66px;height:94px;border-radius:3px;flex:none}
+    .recent-link b {font-size:15px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+    .recent-link:hover b {color:#ffc489}
+    .recent-link small,.recent-link time {display:block}
+    .recent-link small {color:#ffc083;margin-top:6px}
+    @media(max-width:1050px) {
+      .profile-hero {display:grid;gap:26px}
+      .activity-summary {max-width:none;width:auto}
+      .portrait {width:146px}
+      .profile-links a {padding:9px 13px}
+      .profile-collection .profile-tabs {order:3;flex-basis:100%}
+    }
+    @media(max-width:600px) {
+      .profile-head strong {font-size:14px;gap:5px}
+      .profile-head strong svg {width:26px;height:26px}
+      #profile-native {font-size:13px;padding:0 8px;gap:4px}
+      .profile-links a {padding:9px 10px;font-size:13px}
+      .profile-links svg {display:none}
+      .portrait {width:clamp(78px,23vw,116px);aspect-ratio:.85}
+      .identity {gap:13px}
+      .profile-name h1 {font-size:29px;margin-bottom:13px}
+      .profile-hero {gap:20px;padding:20px 0}
+      .profile-figures {gap:10px;margin:9px 0 12px}
+      .profile-figures strong {font-size:21px}
+      .profile-figures span {font-size:12px}
+      .profile-tabs {gap:3px}
+      .profile-tabs button {padding:0 8px;font-size:14px}
+      .profile-status {justify-content:flex-start}
+      .collection-strip {padding:12px 0;width:calc(100% + var(--gutter));padding-right:var(--gutter)}
+      .profile-cover {width:41vw}
+      .profile-cover>span {opacity:1;padding:7%;background:linear-gradient(transparent 52%,#0b0a09e8)}
+      .profile-cover b {font-size:14px;-webkit-line-clamp:3}
+      .profile-cover small {display:none}
+      .profile-head strong {max-width:51%}
+    }
+    .signature {position:absolute;right:14px;bottom:12px;z-index:3;font:500 10px/1.2 "Segoe UI",sans-serif;
+      letter-spacing:.035em;color:#e5c5a58c;pointer-events:none;user-select:none}
+    @media(min-width:761px) and (max-width:1950px) {
+      .signature {writing-mode:vertical-rl;transform:rotate(180deg);right:clamp(6px,1.25vw,22px);bottom:18px}
+    }
     .tile:has(.summoning) .similar,.tile:has(.summoning) .like:not(:hover,:focus-visible) {opacity:0}
     #reel,.slide,#ticks {user-select:none;cursor:grab}
     .slide,.slide img {-webkit-user-drag:none}
@@ -3127,6 +3571,9 @@
       #stack .art:nth-last-child(2) {transform:translateX(25%) rotate(10deg) scale(.9)}
       .match-title {font-size:14px;margin-top:10px}
       .feature-actions button:not(#feature-similar) {background:#241b14e8;border:1px solid #ffffff30}
+    }
+    @media(max-width:760px) {
+      .signature {position:static;align-self:flex-end;padding:2px var(--gutter) 4px;font-size:9px}
     }
     #compare {gap:7px;padding:0 10px;font-size:14px;font-weight:600}
     #compare svg {width:23px;height:23px}

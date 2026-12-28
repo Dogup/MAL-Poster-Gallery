@@ -1,18 +1,26 @@
 # <img src="icons/mask-48.png" width="36" height="36" alt=""> MAL Poster Gallery
 
-**A browser extension that turns MyAnimeList anime lists into a wall of posters.** Open your own list or a friend’s, then hover over a cover to see their rating, the MAL average and how far they’ve watched.
+**A browser extension for browsing MyAnimeList profiles and anime lists as poster galleries.** Open your own list or a friend’s, then hover over a cover to see their rating, the MAL average and how far they’ve watched.
 
 **[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
 ![Watch progress fills, then the cover cracks beneath the pointer, separates into shards and comes back together.](docs/hover.gif)
 
-Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.8.1/Hover-preview.mp4)
+Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.9.0/Hover-preview.mp4)
 
 **Prefer just the reflection?** Turn off **Glass shatter on hover** in the sliders menu. You can also turn off **Floating runes** separately. If your system requests reduced motion, choose **Enable gallery effects** to opt in for this gallery.
 
 ![Gallery of ten anime covers. Hovering over Aldnoah.Zero shows a MAL score of 7.38, the viewer’s 9/10 and progress of 8 out of 12 episodes.](docs/gallery.jpg)
 
 Want to see which shows a friend liked more than the MAL average? Open **Sort and filter** and choose **List owner’s score**. Hover over a poster to compare the scores, or press **Tab** to browse with the keyboard. Click a cover to open its anime page in a new tab.
+
+## Open a profile
+
+Visit a profile to see the user’s anime and manga stats, recent updates and favorite covers. Choose a watch status to jump straight into that part of their list. Use the arrows or swipe to browse their favorites. The available sections depend on what MAL displays.
+
+![A demo profile with anime statistics, favorite covers and recent updates](docs/profile.jpg)
+
+The favorites on a profile belong to that MAL user. The hearts in your gallery are your own local collection. Choose **Original profile** or press **Esc** for the full bio, friends, comments, messages and profile controls. The button in the lower corner brings back the poster view. Links to profile subpages, comments or URLs with query parameters open on the original site.
 
 ## Compare with a friend
 
@@ -33,9 +41,9 @@ Try a genre, search, spin the focus reel or roll the dice within any group. The 
 
 In **Focus view**, drag the covers slowly to browse one by one. Flick to coast through several titles. The reel slows down and settles on the nearest cover. Grab it again to stop it. Short lists have end stops. Lists of seven or more wrap around. Switch on **Dial clicks in focus view** for a quiet mechanical tick at each step. Sound is off by default.
 
-![A saved poster burns away and returns through a ring of runes. A flick spins the reel before it settles on the next selection.](docs/summon.gif)
+![A poster returns through a ring of runes. Removing it from favorites scatters the gold frame and fades the runes.](docs/summon.gif)
 
-Tap the heart on a poster or below the reel. Once saved, the poster slowly burns away. A circle of runes brings it back from the center. Gold lines meet along the edges as seven faint runes drift up the cover. **Summon new favorites** toggles the reveal. **Floating runes** controls the drifting marks. Reduced motion disables the reveal and momentum by default.
+Tap the heart on a poster or below the reel. Once saved, the poster slowly burns away. A circle of runes brings it back from the center. Gold lines meet along the edges as seven faint runes drift up the cover. Remove the heart and the frame breaks into tiny gold flakes as the runes fade. The heart and counter change immediately. **Undo** brings the poster back. **Favorite transitions** controls both effects. **Floating runes** controls the drifting marks. Reduced motion disables the reveal and momentum by default.
 
 ## Arrange your posters
 
@@ -91,7 +99,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.8.1**.
+Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.9.0**.
 
 ### Automatic updates from GitHub
 
@@ -144,7 +152,7 @@ English is the default. Titles use the English name when available, with the ori
 
 ## Privacy and compatibility
 
-The gallery runs on MAL anime list pages. It starts as the page is being parsed, requests additional entries from MAL for long lists and loads covers from MAL’s CDN. The toolbar shortcut opens a dedicated MAL homepage URL and follows the account link in the site header. It does not request cookie access or save the account name.
+The gallery runs on MAL anime lists and the main page of a MAL profile. The profile view reads the information already on the page and loads images from MAL’s CDN. It starts as the page is being parsed, requests additional entries from MAL for long lists and loads covers from MAL’s CDN. The toolbar shortcut opens a dedicated MAL homepage URL and follows the account link in the site header. It does not request cookie access or save the account name.
 
 Only when you choose **Compare** does the gallery look up your session in the MAL homepage header and request your list from MAL. It compares the entries in memory and does not store the comparison or send it to an external service. A blocked, empty or incomplete comparison list produces a prompt instead of guesses.
 
