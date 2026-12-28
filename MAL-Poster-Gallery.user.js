@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.1.1
+// @version      3.2.0
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -349,7 +349,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.1.1</small>
+          <small id="version">MAL Poster Gallery · 3.2.0</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -1881,6 +1881,52 @@
     el.classList.toggle('top-rated',value>=Number(app.dataset.threshold));
     return el;
   }
+  // Reuse the loaded rows and MAL links. No extra list fetch or separate sort state.
+  function classicSummary(row) {
+    const body=make('div','classic-data'),name=link(row,'classic-name');
+    const sub=[row.type,row.year,...row.genres].filter(Boolean).join(' · ');
+    name.append(make('b','',row.title),make('small','',sub));
+    const status=row.again?t('Rewatching','Tekrar izleniyor'):labels[row.status]||'';
+    const progress=make('span','classic-progress',row.watched+' / '+(row.episodes||'?'));
+    const meter=make('span','classic-meter'),fill=make('i','');
+    fill.style.width=(row.episodes?Math.min(100,100*row.watched/row.episodes):finished(row)?100:0)+'%';
+    meter.append(fill);progress.append(meter);
+    const score=make('strong','classic-score',row.score||'—'),mal=make('span','classic-mal',row.mal?row.mal.toFixed(2):'—');
+    score.title=t('List owner’s score','Liste sahibinin puanı');mal.title=t('MAL score','MAL puanı');
+    body.append(name,make('span','classic-state s'+row.status,status),progress,score,mal);
+    return body;
+  }
+  let posterMode=false;
+  const classicHead=make('div','classic-head');
+  if (match) {
+    const toggle=action('',()=>{posterMode=!posterMode;syncClassic();scroller.scrollTop=0;fillViewport();},'classic-toggle');
+    const columns=make('div','classic-columns');
+    const sortBy=(key,title)=>{
+      const button=action(title,()=>setSort(key));
+      button.dataset.order=key;
+      return button;
+    };
+    columns.append(sortBy('name',t('Anime title','Anime adı')),make('span','',t('Status','Durum')),
+      make('span','',t('Progress','İlerleme')),sortBy('personal',t('Score','Puan')),sortBy('score','MAL'));
+    classicHead.append(columns,toggle);
+    grid.before(classicHead);
+  }
+  function syncClassic() {
+    if (!match) return;
+    const visible=app.dataset.scene==='nostalgia'&&!state.focus&&!state.saved&&!state.duet&&!state.seed;
+    const rows=visible&&!posterMode;
+    classicHead.hidden=!visible||grid.hidden;
+    grid.classList.toggle('classic-list',rows);
+    if (!visible) return;
+    classicHead.firstChild.hidden=!rows;
+    classicHead.lastChild.textContent=rows?t('Posters','Afişler'):t('List view','Liste görünümü');
+    for (const button of classicHead.querySelectorAll('[data-order]')) {
+      button.setAttribute('aria-pressed',String(state.sort===button.dataset.order));
+    }
+    if (rows) for (const card of grid.children) {
+      if (!card.querySelector('.classic-data')) card.append(classicSummary(shown[Number(card.dataset.index)]));
+    }
+  }
   function makeCard(row,i) {
     const tile=make('div','tile');
     tile.dataset.id=row.id;
@@ -1907,7 +1953,7 @@
     let pointer='';
     a.onpointerdown=e=>{pointer=e.pointerType;};
     a.onclick=e=>{
-      if (e.detail && (pointer==='touch'||pointer==='pen') && tap!==a) {
+      if (e.detail && (pointer==='touch'||pointer==='pen') && tap!==a && !grid.classList.contains('classic-list')) {
         e.preventDefault();
         reveal(a,Number(tile.dataset.index)); tap=a;
       }
@@ -1950,6 +1996,7 @@
       const row=shown[limit];
       const card=reuse?.get(row.id) || makeCard(row,limit);
       if (reuse?.has(row.id) && favorites.has(row.id)) rimObserver.observe(card.querySelector('.frame'));
+      if (grid.classList.contains('classic-list')&&!card.querySelector('.classic-data')) card.append(classicSummary(row));
       card.dataset.index=limit;
       frag.append(card);
     }
@@ -1982,7 +2029,7 @@
       }
     }
     rimObserver.disconnect();
-    grid.replaceChildren(); limit=0;
+    grid.replaceChildren(); limit=0;syncClassic();
     if (state.focus && shown.length) { showStage(); scroller.scrollTop=0; }
     else {
       $('#reel').replaceChildren();
@@ -2614,7 +2661,7 @@
   window.addEventListener('resize',cancelDrag);
   document.addEventListener('visibilitychange',cancelDrag);
   function navigateGrid(tile,key,reorder) {
-    const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    const columns=grid.classList.contains('classic-list')?1:getComputedStyle(grid).gridTemplateColumns.split(' ').length;
     const i=Number(tile.dataset.index);
     let target=i+({ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns})[key];
     if (key==='ArrowDown' && Math.floor(i/columns)<Math.floor((shown.length-1)/columns)) target=Math.min(target,shown.length-1);
@@ -3891,7 +3938,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 3.1.1'));
+    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 3.2.0'));
     return {apply,hidden};
   }
 
@@ -5682,7 +5729,7 @@
       } catch { /* Ignore malformed imports without mutating the draft. */ }
     }
     // MPG2 keeps the MPG1 payload intact. Append fields to a new version, never reorder them.
-    const scenes=['classic','crown','sakura','tokyo','frost','eclipse','grimoire','manga','ocean','plain'];
+    const scenes=['classic','crown','sakura','tokyo','frost','eclipse','grimoire','manga','ocean','plain','nostalgia'];
     const faces={inherit:'inherit',serif:'Georgia, serif',book:'Palatino Linotype, Georgia, serif',mono:'Consolas, monospace',
       narrow:'Impact, Haettenschweiler, sans-serif',round:'Trebuchet MS, sans-serif',modern:'Arial, sans-serif'};
     const schema={
@@ -5752,6 +5799,8 @@
         {scene:'manga',air:'ink',cut:'panel',hover:'ink',rim:'dashed',summon:'scan',finish:'silver',heading:'narrow',body:'modern',badge:'stamp',radius:0,border:4,gap:12,size:176,weight:900,buttons:'square',depth:0,count:12,high:'#ffffff',low:'#c5c5c5'});
       add('Deep Ocean','A Lull in the Sea','Teal','04171f 075866 063342 042130 e5ffff bdfaff 9acdda 39a7b8 4ae7d0 89fbff f5eaa9 fcaa84 50f4d5 96fffa',
         {scene:'ocean',air:'bubbles',cut:'porthole',hover:'reflection',rim:'double',summon:'bloom',heading:'round',radius:19,border:2,gap:27,size:215,panels:72,frost:10,weight:600,depth:25,travel:95,count:27,speed:77,high:'#87ffee'});
+      add('MAL Classic',t('Classic list layout','Klasik liste düzeni'),'Blue','e9edf5 f7f9fc ffffff ffffff 202738 16284b 50627d c4d0e5 2e51a2 244d9c 214386 c52b56 438444 6381b5',
+        {scene:'nostalgia',air:'off',hover:'off',summon:'off',rim:'line',heading:'modern',body:'modern',radius:0,gap:12,size:142,depth:0,panels:100,buttons:'square',high:'#225291',low:'#344b70'});
       return items;
     }
     // Original scenery shared by the thumbnails and the full viewport.
@@ -5778,6 +5827,10 @@
           ink=repeat(2,k=>'<g fill="none" stroke="#e8c478" transform="translate('+(k?1140:70)+' '+(k?495:99)+')">'+repeat(6,i=>'<circle r="'+(86+i*31)+'"/>')+repeat(24,i=>'<path transform="rotate('+i*15+')" d="M0 -117 15 -166 0 -187 -15 -166Z M0 -211V-236"/>')+'<path stroke-width="3" d="M0 -118 100 59H-100ZM0 118 100 -59H-100Z"/></g>');break;
         case 'manga':
           ink=repeat(126,i=>'<path fill="#eee" transform="translate(675 249) rotate('+i*2.86+')" d="M-8 -940 0 -'+(124+i*29%295)+' 11 -940Z"/>')+'<path stroke="white" stroke-width="12" d="M0 295 1200 42M251 0 75 640"/>';break;
+        case 'nostalgia':
+          ink='<path fill="#fff" d="M70 0H1130V640H70Z"/><path fill="#2e51a2" d="M70 61H1130V104H70Z"/>'+
+            repeat(6,i=>'<g transform="translate(90 '+(130+88*i)+')"><rect width="1020" height="85" fill="'+(i%2?'#fff':'#e8effb')+'"/><path fill="#92a8d1" d="M14 9h47v67H14zM83 25h'+(124+i%3*65)+'v9H83zM83 48h300v6H83zM778 32h96v8h-96z"/></g>');
+          break;
         case 'ocean':
           ink=repeat(14,i=>'<path fill="#8cfff4" opacity=".27" d="M'+i*108+' 0h'+(i%3*21+16)+'l-260 605Z"/>')+repeat(22,i=>'<path transform="translate('+(58+i*109%1140)+' '+(55+i*69%242)+') scale('+(0.4+i%5/4)+')" fill="#051e29" d="M-24 0Q0 -15 20 -2L33 -12V13L20 3Q0 16 -24 0"/>');break;
       }
@@ -5788,8 +5841,10 @@
     function renderStyle(v) {
       const el=app.style,set=(k,val)=>el.setProperty('--ws-'+k,val);
       const active=Object.keys(standard).some(k=>standard[k]!==v[k]);
+      const previousScene=app.dataset.scene;
       app.toggleAttribute('data-styled',active);
       for (const k of ['scene','air','cut','hover','finish','rim','summon','badge','buttons']) app.dataset[k]=v[k];
+      if (previousScene!==v.scene) syncClassic();
       if(active) app.dataset.weather=[v.count,v.speed,v.travel,v.light].join(',');
       else delete app.dataset.weather;
       const unit={radius:'px',gap:'px',size:'px',border:'px',depth:'px',blur:'px',angle:'deg',frost:'px',panels:'%',spacing:'px',scale:'%',travel:'px'};
@@ -8825,6 +8880,207 @@
       .slide,.art,.tools button,.tab,.info,.frame:before,.go {transition:none!important}
       .still .active .frame {transform:none}
     }
+    /* Classic layout. Keep the studio and its preview controls independent of the page. */
+    .classic-data,.classic-head {display:none}
+    #app .ws-picture[data-scene=nostalgia] strong {background:#2e51a2;padding:6px 10px;color:white;letter-spacing:-.025em}
+    #app[data-scene=nostalgia]:not(.preview-only) {
+      --page:1060px;--blue:var(--look-accent);--rule:var(--look-line);--paper:var(--look-panel);
+      --wash:color-mix(in srgb,var(--blue) 9%,var(--paper));--hover:color-mix(in srgb,var(--blue) 15%,var(--paper));
+      --gutter:12px;--gap:12px;color-scheme:light;
+      font:13px/1.45 Verdana,Arial,sans-serif;
+      & .ambient {background:var(--look-bg)}
+      & .ambient::before,& .ambient::after,& .ambient .atelier-art {display:none}
+      & header,& #scroll {width:min(100%,var(--page));margin-inline:auto;background:var(--paper);border-inline:1px solid var(--rule)}
+      & header {padding:0;box-shadow:none;border-bottom:1px solid var(--rule)}
+      & #scroll {scrollbar-color:#9cabca transparent;scrollbar-gutter:stable}
+      & :is(.bar,.profile-head) {padding:9px 14px;gap:10px;min-height:58px}
+      & :is(#owner,.portal-brand) {color:var(--blue)}
+      & :is(#owner,.portal-brand) svg {width:32px;height:32px;transform:none}
+      & .portal-brand strong,& #owner b {font:900 23px/1.12 Arial,sans-serif;letter-spacing:-1px}
+      & :is(.tools,.portal-tools) {background:none;border:0;gap:2px;padding:0}
+      & :is(.tools button,.portal-tools button,.user-link,#portal-menu,#return,#status-select) {
+        color:var(--look-link);background:var(--paper);border:1px solid var(--rule);font-size:13px;height:33px;min-width:33px;line-height:1.2}
+      & :is(.tools,.portal-tools) button:hover,& .user-link:hover {background:var(--wash);color:var(--blue)}
+      & .user-link {display:inline-flex;align-items:center}
+      & :is(.tools,.portal-tools) svg {width:17px;height:17px}
+      & header :is(.bar nav,#portal-links:not(.open)) {gap:0;padding:0;background:var(--blue)!important;border:0;justify-content:start}
+      & :is(.bar nav .tab,#portal-links:not(.open) a) {font:700 13px/1.3 Verdana,Arial,sans-serif;padding:8px 15px;min-width:auto;height:auto;color:var(--look-on);border:0;background:none}
+      & :is(.bar nav .tab[aria-pressed=true],.bar nav .tab:hover,#portal-links:not(.open) a:hover) {background:#0004;color:var(--look-on)}
+      & #portal-links.open a {color:var(--look-link)}
+      @media(min-width:941px) {
+        & .profile-head {display:grid;grid-template-columns:auto 1fr;padding-bottom:0}
+        & .portal-tools {grid-area:1/2}
+        & .profile-head .portal-nav {grid-area:2/1/3/3;margin-inline:-14px}
+      }
+      @media(min-width:760px) {
+        & .bar {flex-wrap:wrap;padding-bottom:0}
+        & .bar nav {display:flex;order:4;flex:1 0 calc(100% + 28px);margin-inline:-14px}
+        & #status-select {display:none}
+        & #owner {max-width:39%}
+      }
+      & :is(.profile-page,.panel,.search,.portal-search,.portal-prefs) {font-size:13px}
+      & :is(.profile-page,.profile-page section) {min-width:0}
+      & .profile-page {padding-top:8px;width:calc(100% - 26px)}
+      & :is(.profile-page,.panel,.search,.portal-search,.portal-prefs) :is(button,a,summary) {color:var(--look-link)}
+      & :is(.profile-page,.panel,.portal-search,.portal-prefs) a:hover {text-decoration:underline}
+      & :is(.profile-page,.panel,.portal-search,.portal-prefs) :is(button,select,input) {font-size:13px;border-color:var(--rule)}
+      & :is(.profile-page,.panel,.portal-search,.portal-prefs) button:not(.quick-open):hover {background:var(--wash);color:var(--look-link)}
+      & :is(.profile-page,.panel,.portal-search,.portal-prefs) :is(button[aria-pressed=true],.warm,.post-primary,.profile-links a:first-child) {background:var(--blue);color:var(--look-on)}
+      & :is(.panel,.portal-prefs,.portal-search,.search) {background:var(--paper);border:1px solid var(--rule);box-shadow:0 4px 10px #1232}
+      & :is(.panel,.portal-prefs,.portal-search,.profile-page) :is(label,small,time,p,li,.sub,.meta,.read-meta,#version,.show-stats,.status-jump,.profile-figures span) {color:var(--look-muted)}
+      & .profile-page :is(h1,h2,h3,.shelf-link b) {letter-spacing:normal;line-height:1.3;font-family:Arial,sans-serif}
+      & .profile-page h1 {font-size:23px;margin:6px 0 10px}
+      & .profile-page h2 {font-size:16px;padding:4px 0;margin:0}
+      & .profile-page h3 {font-size:14px}
+      & .profile-page p {font-size:13px;line-height:1.55}
+      & .profile-page :is(.shelf-link b,.quick-card,.shelf-link small) {font-size:13px;color:var(--look-link)}
+      & :is(.profile-page,.panel) :is(.profile-cover,.portrait,.cover-face,.show-key,.read-post,.read-review,.read-board,.read-poll) {border-radius:0;box-shadow:none}
+      & .profile-hero {padding:10px 0 15px;gap:18px;border-bottom:1px solid var(--rule)}
+      & .identity {gap:14px}
+      & .portrait {width:116px;aspect-ratio:1}
+      & .profile-links {gap:4px}
+      & .profile-links a {font-size:12px;border:1px solid var(--rule);padding:6px 10px;border-radius:0}
+      & .profile-figures strong {font-size:20px}
+      & .profile-figures {margin:5px 0}
+      & .collection-strip,& .home-strip {padding-block:9px;gap:10px;scrollbar-color:#9cabca transparent}
+      & .profile-cover {flex:0 0 106px}
+      & #scroll :is(.note,.member-since,.read-tools,.read-filter,.catalog-filter,.finder-counts,.show-alias,.show-genres,.match-note,.spot-index,.spot-facts,.status-line,.read-empty,.read-search,.read-meta,.read-replies,.compare-note,.shared,.cinemeta,.community,.profile-description,.recent-link,.watching) {color:var(--look-muted);font-size:13px}
+      & :is(.note button,.search button,.show-genres,.match-note,.match-title,.note a,.cinename,.quick-top,.quick-heart,.quick-progress,.quick-note,.quick-more) {color:var(--look-link)}
+      & #scroll .section-head {padding:4px 8px;border-bottom:1px solid var(--rule);background:var(--wash);gap:6px 15px}
+      & #scroll .section-head :is(button,a),& .profile-tabs button {font-size:12px;min-height:26px;height:auto}
+      & #scroll .strip-controls button {width:28px}
+      & :is(.profile-tabs,.pref-sizes) button[aria-pressed=true] small {color:inherit}
+      & .profile-page :is(.profile-collection,.recent,.community,.taste-map) {margin-top:16px;padding-top:0}
+      & #scroll :is(.strip-controls button,.show-actions button:not(.warm),.show-icon,.cast-load,.spot-actions button,.episode-controls button,.show-choices button),& :is(.quick-heart,.quick-links button:not(.quick-edit)) {background:var(--paper);color:var(--look-link);border:1px solid var(--rule)}
+      & #scroll :is(.strip-controls button,.show-actions button:not(.warm),.show-icon,.cast-load,.spot-actions button):hover {background:var(--hover)}
+      & .profile-page .spotlight {min-height:250px;border-bottom:1px solid var(--rule)}
+      & .spot-copy {padding:16px 0}
+      & .spot-title {font-size:26px;letter-spacing:normal;line-height:1.16;margin:10px 0}
+      & .spot-actions {margin:12px 0 0;gap:3px}
+      & .spot-actions button {width:30px;height:32px}
+      & .spot-actions a.warm {padding:6px 9px;font-size:12px}
+      & .profile-page :is(.blade,.blade-art,.show-panels button) {transform:none}
+      & .blade-art {inset:0}
+      & .profile-page .show-panels .art {transform:none}
+      & .profile-page .show-panels {min-height:222px;gap:2px}
+      & #scroll .show-panels span {color:white}
+      & #scroll .show-panels small {color:#fff}
+      & :is(.show-info,.show-genres,.read-title) {font-size:14px;letter-spacing:normal}
+      & #scroll .reading {padding-top:12px;gap:18px}
+      & #scroll .read-side {background:var(--wash);padding:9px 12px;top:10px}
+      & #scroll .read-side :is(a,button) {font-size:12px;padding:5px 0}
+      & #scroll .read-board {padding:0 0 10px}
+      & #scroll .read-board h2 {padding:6px;background:var(--wash)}
+      & #scroll .read-board .read-topic {padding:8px;border-bottom:1px solid var(--rule)}
+      & #scroll .read-topic .read-title {font-size:14px;margin-bottom:2px}
+      & #scroll .read-tools {margin:9px 0 14px}
+      & #scroll .read-review:not(.illustrated) {padding:12px 0}
+      & #scroll .recommended {color:#196c42}
+      & #scroll .not-recommended {color:#aa2942}
+      & #scroll .mixed-feelings {color:#805612}
+      & #scroll :is(.finder,.catalog-intro,.catalog-caption,.catalog-tools) {padding-block:10px}
+      & #scroll .finder-counts {min-height:38px}
+      & :is(.toast,.list-editor,.writing-window,.quick-view,.show-player) {color:var(--look-text);background:var(--paper);border:1px solid var(--rule);box-shadow:0 3px 13px #0a27562b;border-radius:2px}
+      & :is(.toast,.list-editor,.writing-window,.quick-view,.show-player) :is(label,small,span,p,textarea,input,select) {color:var(--look-text)}
+      & :is(.list-editor,.writing-window,.show-player) button:not(.warm,.post-primary,.edit-save,[aria-pressed=true]) {color:var(--look-link);background:var(--wash);border-color:var(--rule)}
+      & :is(.list-editor,.writing-window,.quick-view) :is(.edit-save,.post-primary,.quick-edit) {color:var(--look-on);background:var(--blue)}
+      & :is(.note,.shared-favorites>span,.duet-info p,.empty,.empty p,#filters b,#related,.duet-row small,.pair,.seed-info,.profile-page .taste-map,.read-jump,.catalog-filter,.catalog-count,.portal-prefs,.portal-search,.step,.taste-seal small,.recent-link,.taste-content,.spot-index) {color:var(--look-muted)}
+      & :is(.note,#filters,#related) {max-width:var(--page);background:var(--paper);margin-inline:auto}
+      & :is(#filters button,#related-back,.step,.step button,#shelf-bar select,.search input,.duet-tools button) {color:var(--look-link);background:var(--wash);border-color:var(--rule)}
+      & :is(#filters button,#related-back,.step button):hover {background:var(--hover)}
+      & #showcase {background:#192e5a;color:white;--look-title:white;--look-muted:#d6e7ff}
+      & #feature-title {font-size:clamp(19px,3vw,38px)}
+      & .profile-page .spotlight .spot-title {color:var(--look-title)}
+      & .bar nav .tab[aria-pressed=true] {background:#0004!important;box-shadow:inset 0 -3px 0 currentColor}
+      & :is(.status-jump b,.classic-data,.edit-msg:not(:empty),.status-jump span,.edit-line select option,.metric,.taste-samples,.recent-link b,.portal-prefs span,.profile-tabs small) {color:var(--look-text)}
+      & .list-editor .edit-error:not(:empty) {color:#a02b21}
+      & .list-editor .edit-msg a {color:var(--look-link);text-decoration:underline}
+      & select option {color:var(--look-text);background:var(--look-field)}
+      & .list-editor .edit-rating button[aria-pressed=true] {color:var(--look-on);background:var(--blue)}
+      & :is(.cinename,#caption h2) {font-size:clamp(20px,2.1vw,34px);letter-spacing:normal}
+      & .theme-editor {color-scheme:dark}
+      & .quick-view {--accent:var(--blue)}
+      & .quick-view :is(.quick-links,.quick-info,.quick-top,.quick-more) {color:var(--look-link)}
+      & .classic-head {position:sticky;top:0;z-index:6}
+      & .classic-list .tile {scroll-margin-top:36px}
+      & .classic-state {display:flex;align-items:center;gap:6px;justify-content:center}
+      & .classic-state:before {content:'';width:7px;height:7px;background:#7990a7}
+      & .classic-state.s1:before {background:#288343}
+      & .classic-state.s2:before {background:var(--blue)}
+      & .classic-state.s3:before {background:#d89c17}
+      & .classic-state.s4:before {background:#b73442}
+      & .classic-state.s6:before {background:#89929d}
+      & .show-hero {padding:9px 0 14px;gap:10px 16px}
+      @media(min-width:861px) {
+        & .show-hero {grid-template-columns:184px minmax(0,1fr) 260px}
+      }
+      & .show-nav {background:var(--wash);border-block:1px solid var(--rule);padding:0 9px;gap:3px 16px}
+      & .show-nav :is(button,a) {font-size:12px}
+      & .profile-page :is(.read-board,.read-review,.read-post,.read-poll,.read-row,.finder-line,.show-episode) {border-color:var(--rule);background:var(--paper)}
+      & .profile-page :is(.read-copy,.read-row,.show-copy,.show-stats) {font-size:13px;color:var(--look-text)}
+      & .profile-page :is(.home-rail,.show-section,.profile-block,.read-post) {margin-block:12px;padding-block:8px;border-color:var(--rule)}
+      & .profile-page :is(.rating-tag,.rank-number,.profile-cover>span,.quick-open,.show-player,.show-trailer) {--look-title:white;--look-muted:#dce8ff;--look-text:white;--look-score:#ffdc89;color:#fff}
+      & .profile-page .rating-tag {background:#132c58ed;--ws-high:#ffdd94;--ws-low:white}
+      & :is(.grid:not(.classic-list),#stage,.feature,.showcase) :is(.info,.rating,.rating-tag,.cover-face) {--look-title:white;--look-muted:#dce8ff;--look-text:white;--look-score:#ffdf8e;--ws-high:#ffdf8e;--ws-low:white;color:#fff}
+      & :is(.classic-list,.classic-head) {--thumb:46px;--tools:104px;--col:minmax(0,1fr) 132px 106px 68px 68px}
+      &.large :is(.classic-list,.classic-head) {--thumb:68px}
+      & .classic-head {display:flex;align-items:center;justify-content:flex-end;background:var(--wash);border-bottom:1px solid var(--rule);padding:0 9px;min-height:34px}
+      & .classic-columns,& .classic-list .classic-data {display:grid;grid-template-columns:var(--col);align-items:center;text-align:center;font-size:12px}
+      & .classic-columns {margin-left:calc(var(--thumb) + 42px);flex:1;font-weight:bold}
+      & .classic-columns button {color:var(--look-link);font-weight:bold;height:34px}
+      & .classic-columns button[aria-pressed=true]::after {content:' ▼';font-size:9px;margin-left:4px}
+      & .classic-columns button[data-order=name][aria-pressed=true]::after {content:' ▲'}
+      & .classic-columns button:first-child {justify-content:start}
+      & .classic-toggle {color:var(--look-link);width:var(--tools);font-weight:700;font-size:12px;min-height:32px}
+      & .classic-head button:hover {text-decoration:underline}
+      & .classic-list {display:block;padding:0;counter-reset:entry;font-variant-numeric:tabular-nums}
+      & .classic-list .tile {counter-increment:entry;display:grid;grid-template-columns:32px var(--thumb) minmax(0,1fr) var(--tools);align-items:center;padding:6px 9px;border-bottom:1px solid var(--rule)}
+      & .classic-list .tile::before {content:counter(entry);font-size:11px;color:var(--look-muted)}
+      & .classic-list .tile:nth-child(even) {background:color-mix(in srgb,var(--blue) 4%,var(--paper))}
+      & .classic-list .tile:is(:hover,:focus-within) {background:var(--wash)}
+      & .classic-data {margin-left:10px}
+      & .classic-name {text-align:left;min-width:0;color:var(--look-link);overflow-wrap:anywhere}
+      & .classic-name b {font-size:14px}
+      & .classic-name:hover b {text-decoration:underline}
+      & .classic-name small {display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+      & .classic-score {font-size:15px;color:var(--look-title)}
+      & .classic-state {color:var(--look-muted);font-size:11px}
+      & .classic-meter {display:block;width:72%;background:var(--rule);height:4px;margin:4px auto 0}
+      & .classic-meter i {display:block;background:var(--look-progress);height:100%}
+      & .classic-list .frame {transform:none;box-shadow:none}
+      & .classic-list .frame :is(.go,.info,.hint,.halo,.glints) {display:none}
+      & .classic-list .tile :is(.like,.similar,.edit-entry) {position:absolute;z-index:5;top:50%;transform:translateY(-50%);left:auto;right:9px;width:32px;min-width:0;height:32px;color:var(--look-link);background:transparent;opacity:1;pointer-events:auto}
+      & .classic-list .tile .like {right:73px}
+      & .classic-list .tile .similar {right:41px}
+      & .classic-list .tile button:hover {background:var(--hover)}
+      & .classic-list .tile button svg {width:17px;height:17px}
+      @media(max-width:800px) {
+        & :is(.classic-list,.classic-head) {--col:minmax(0,1fr) 84px 55px 55px}
+        & :is(.classic-state,.classic-columns span:nth-child(2)) {display:none}
+        & .bar {gap:6px;flex-wrap:wrap;justify-content:space-between}
+      }
+      @media(max-width:620px) {
+        & :is(.profile-head,.bar) {padding:6px;gap:4px}
+        & .portal-brand strong,& #owner b {font-size:17px}
+        & .portal-tools button,& .user-link {padding-inline:6px}
+        & :is(.classic-list,.classic-head) {--tools:38px;--thumb:52px}
+        & .classic-columns {display:flex;margin:0;gap:10px}
+        & .classic-columns span {display:none}
+        & .classic-toggle {width:auto}
+        & .classic-list .tile {grid-template-columns:var(--thumb) minmax(0,1fr) var(--tools);min-height:112px;padding:6px}
+        & .classic-list .tile::before {display:none}
+        & .classic-list .classic-data {grid-template-columns:1fr auto auto;gap:5px;text-align:left;margin-right:6px}
+        & .classic-name {grid-column:1/-1}
+        & .classic-score,& .classic-mal {font-size:12px}
+        & .classic-score::before {content:'★ '}
+        & .classic-mal::before {content:'MAL '}
+        & .classic-meter {margin-left:0}
+        & .classic-list .tile .like {right:7px;top:19px}
+        & .classic-list .tile .similar {right:7px;top:53px}
+        & .classic-list .tile .edit-entry {right:7px;top:87px}
+      }
+    }
+
     `;
   }
 })();

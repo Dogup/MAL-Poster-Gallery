@@ -12,11 +12,24 @@ Press **/** in the gallery header and start typing. Matching posters appear as y
 
 Combine a genre, start year, minimum MAL score and format. **Show more** keeps your filters. The counter shows loaded matches, with **+** when another page is available. With no filters or title, search shows highly rated titles. A show can finish after the selected year. Missing dates may exclude it from year results. [See poster suggestions](docs/suggestions.jpg)
 
+## MAL Classic
+
+Prefer the old blue and white layout? Open **Customize → Theme Workshop → MAL Classic → Apply**. On a list, open the sliders first. Your current theme stays in place until you apply a new one.
+
+![MAL Classic with compact rows and sample scores](docs/classic.jpg)
+
+- Read watch status, episode progress, the list owner’s score and the MAL average on one line. A dash means there’s no score.
+- Select **Anime title**, **Score** or **MAL** to sort. Choose **Posters** for large covers and **List view** to switch back. Arrow keys move one row at a time.
+- Profiles, search, anime pages, the homepage and forums use compact navigation and section headings. Quick previews, favorites, comparisons and the focus dial are still available.
+- Share a Classic code with someone using version 3.2 or later. Older themes and codes still work.
+
+[See an anime page in MAL Classic](docs/classic-anime.jpg)
+
 ## Theme Workshop
 
-Open **Customize → Theme Workshop** or use the sliders on an anime list. Eight original designs ship with the gallery. The covers in each thumbnail come from the page you have open.
+Open **Customize → Theme Workshop** or use the sliders on an anime list. Nine original designs ship with the gallery. The covers in each thumbnail come from the page you have open.
 
-![The eight Workshop themes](docs/workshop.jpg)
+![The nine Workshop themes](docs/workshop.jpg)
 
 **Preview** shows the design on the current page. **Back** or **Esc** returns to the gallery. **Apply** keeps the look. Open the Workshop again for **Undo theme**. **Remix** opens an editable copy. Use the heart to like a design locally or **Save** to keep it in your collection.
 
@@ -44,7 +57,7 @@ In **Theme studio**, use **Pick element** to select a poster, heading, rating or
 2. Send the entire `MPG1-` or `MPG2-` code in a message. The code includes the theme settings and any custom font names or cover URL. Check those before sharing.
 3. Paste the code into **Theme codes** to see it on your own MAL page. Choose **Apply** to keep it, or give it a name and **Save** it for later.
 
-The eight themes are bundled. Likes, collections and named designs stay in your browser. Keep a copy of your codes before clearing site data. There’s no Workshop account or public store.
+The nine themes are bundled. Likes, collections and named designs stay in your browser. Keep a copy of your codes before clearing site data. There’s no Workshop account or public store.
 
 ## Make it yours
 
@@ -256,7 +269,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.1.1**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.2.0**.
 
 ### Automatic updates from GitHub
 

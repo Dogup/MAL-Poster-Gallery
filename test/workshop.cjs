@@ -6,28 +6,31 @@ const ext=path.resolve(__dirname,'..'),mal='https://myanimelist.net';
  try {
   const p=await ctx.newPage(),q=s=>p.locator(s),click=s=>q(s).first().click(),errors=[],codes=[],reads=[];
   p.setDefaultTimeout(4000);p.on('pageerror',e=>errors.push(e.message));
+  const list=[{anime_id:1,anime_title:'Zephyr',score:9,anime_score_val:7.4,status:1,num_watched_episodes:4},
+    {anime_id:2,anime_title:'Aster',score:0,anime_score_val:8.2,status:2,num_watched_episodes:12},...Array.from({length:4},(_,i)=>({anime_id:i+3,anime_title:'West '+i,anime_score_val:6,status:2,score:3,num_watched_episodes:12}))].map(r=>({...r,anime_media_type_string:'TV',anime_num_episodes:12,genres:[]}));
   await p.route('**/*',r=>{
    const url=new URL(r.request().url());
-   if(url.origin===mal&&url.pathname==='/animelist/test')return r.fulfill({contentType:'text/html',body:'<body data-owner-name="test"><table class="list-table" data-items="[]"></table></body>'});
+   if(url.origin===mal&&url.pathname==='/animelist/test')return r.fulfill({contentType:'text/html',body:'<body data-owner-name="test"><table class="list-table" data-items="'+JSON.stringify(list).replaceAll('"','&quot;')+'" ></table></body>'});
    if(url.origin!==mal) reads.push(url.hostname);
    return r.abort();
   });
   const open=async()=>{await click('#options');await click('.ws-open');await q('.workshop').waitFor();};
   await p.goto(mal+'/animelist/test');await open();
   const scene=()=>q('#app').getAttribute('data-scene'),esc=()=>p.keyboard.press('Escape');
-  const names=['crown','sakura','tokyo','frost','eclipse','grimoire','manga','ocean'];
-  assert.equal(await q('.ws-item').count(),8);
-  for(let i=0;i<8;i++) {
+  const names=['crown','sakura','tokyo','frost','eclipse','grimoire','manga','ocean','nostalgia'];
+  assert.equal(await q('.ws-item').count(),names.length);
+  for(let i=0;i<names.length;i++) {
    await q('.ws-picture').nth(i).click();await q('.ws-dock').waitFor();assert.equal(await scene(),names[i]);
-   assert(await q('.ambient .atelier-art svg').evaluate(el=>el.clientWidth>500));
+   if(names[i]==='nostalgia')assert(await q('.classic-list').isVisible());
+   else assert(await q('.ambient .atelier-art svg').evaluate(el=>el.clientWidth>500));
    await esc();await q('.workshop').waitFor();assert.equal(await scene(),'classic');
    await q('.ws-item').nth(i).getByRole('button',{name:'Remix'}).click();
    await click('.theme-copy');const code=await q('.theme-code').inputValue();assert.match(code,/^MPG2-/);codes.push(code);
    await click('.theme-reset');await q('.theme-code').fill(code);assert.equal(await scene(),names[i]);
    await click('.theme-reset');await click('.craft-launch');
   }
-  assert.equal(new Set(codes).size,8);assert.deepEqual(reads,[]);
-  console.log('OK · eight original scenes, preview, Esc and MPG2 round trips');
+  assert.equal(new Set(codes).size,names.length);assert.deepEqual(reads,[]);
+  console.log('OK · nine original scenes, preview, Esc and MPG2 round trips');
   await click('.ws-bar button');await q('.theme-name').fill('Calm');await click('.theme-save');
   await click('.craft-launch');
   await q('.ws-filters select').first().selectOption('mine');assert.equal(await q('.ws-picture strong').innerText(),'Calm');
@@ -47,6 +50,38 @@ const ext=path.resolve(__dirname,'..'),mal='https://myanimelist.net';
   await click('.ws-clear');await q('.ws-filters input').fill('Neo Tokyo');await click('.ws-use');
   await q('.theme-editor').waitFor({state:'detached'});await p.reload();await open();assert.equal(await scene(),'tokyo');
   await click('.ws-bar button:last-child');await q('.theme-editor').waitFor({state:'detached'});assert.equal(await scene(),'classic');
+  await open();await q('.ws-item').filter({hasText:'MAL Classic'}).locator('.ws-use').click();
+  await q('.theme-editor').waitFor({state:'detached'});await p.reload();await q('.classic-list').waitFor();
+  assert.equal(await q('.classic-name b').first().textContent(),'Aster');
+  assert.equal(await q('.classic-score').first().textContent(),'—');
+  await click('[data-order=personal]');assert.equal(await q('.classic-name b').first().textContent(),'Zephyr');
+  assert.equal(await q('.classic-progress').first().innerText(),'4 / 12');
+  assert.equal(await q('.classic-mal').first().innerText(),'7.40');
+  await click('[data-order=name]');assert.equal(await q('.classic-name b').first().textContent(),'Aster');
+  await click('.classic-toggle');assert.equal(await q('.classic-data:visible').count(),0);
+  await click('.classic-toggle');assert.equal(await q('.classic-data:visible').count(),list.length);
+  const posters=q('.classic-list .poster');
+  await posters.first().focus();await p.keyboard.press('ArrowDown');
+  assert(await posters.nth(1).evaluate(el=>el.matches(':focus')),'Down moves exactly one row');
+  await p.keyboard.press('ArrowUp');
+  assert(await posters.first().evaluate(el=>el.matches(':focus')));
+  const opensOnTap=await posters.first().evaluate(a=>{
+    a.dispatchEvent(new PointerEvent('pointerdown',{pointerType:'touch'}));
+    let accepted;
+    a.addEventListener('click',e=>{accepted=!e.defaultPrevented;e.preventDefault();},{once:true});
+    a.dispatchEvent(new MouseEvent('click',{detail:1,cancelable:true}));
+    return accepted;
+  });
+  assert(opensOnTap,'No hidden hover step before opening a compact cover');
+  
+  await click('#mode');await q('#stage').waitFor();assert(await q('.classic-head').isHidden());await click('#mode');
+  for(const width of [320,600,768,1024,1440]){
+    await p.setViewportSize({width,height:760});
+    assert(await q('#app').evaluate(app=>[...app.querySelectorAll('header,#scroll,.classic-head,.tile')].every(el=>el.scrollWidth<=el.clientWidth+1)),String(width));
+  }
+  await open();await click('.ws-bar button:last-child');await q('.theme-editor').waitFor({state:'detached'});
+  assert.equal(await scene(),'classic');assert.equal(await q('.classic-data:visible').count(),0);
+  console.log('OK · classic list, both ratings, progress, sorting, poster switch, focus, responsive widths and undo');
   await p.setViewportSize({width:320,height:760});await p.reload();await open();
   assert(await q('.workshop').evaluate(el=>el.scrollWidth<=el.clientWidth));
   await click('.ws-bar button');await click('.craft-tools button:nth-child(2)');await q('.ws-dock').waitFor();
