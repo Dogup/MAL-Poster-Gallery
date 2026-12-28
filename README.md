@@ -12,13 +12,51 @@ Press **/** in the gallery header and start typing. Matching posters appear as y
 
 Combine a genre, start year, minimum MAL score and format. **Show more** keeps your filters. The counter shows loaded matches, with **+** when another page is available. With no filters or title, search shows highly rated titles. A show can finish after the selected year. Missing dates may exclude it from year results. [See poster suggestions](docs/suggestions.jpg)
 
+## Theme Workshop
+
+Open **Customize → Theme Workshop** or use the sliders on an anime list. Eight original designs ship with the gallery. The covers in each thumbnail come from the page you have open.
+
+![The eight Workshop themes](docs/workshop.jpg)
+
+**Preview** shows the design on the current page. **Back** or **Esc** returns to the gallery. **Apply** keeps the look. Open the Workshop again for **Undo theme**. **Remix** opens an editable copy. Use the heart to like a design locally or **Save** to keep it in your collection.
+
+| Ashen Crown · gold engraving and drifting embers | Sakura Dreams · petals and a soft asymmetric frame |
+| --- | --- |
+| ![Ashen Crown](docs/crown.jpg) | ![Sakura Dreams](docs/sakura.jpg) |
+| **Neo Tokyo** · neon skyline, clipped corners and rain | **Frostbound** · mountains, cut glass and snow |
+| ![Neo Tokyo](docs/tokyo.jpg) | ![Frostbound](docs/frost.jpg) |
+| **Eclipse** · red moon and arched posters | **Grimoire** · seals, sepia and book spines |
+| ![Eclipse](docs/eclipse.jpg) | ![Grimoire](docs/grimoire.jpg) |
+| **Monochrome** · manga speed lines and ink | **Deep Ocean** · light shafts and bubbles |
+| ![Monochrome](docs/manga.jpg) | ![Deep Ocean](docs/ocean.jpg) |
+
+### Create a look
+
+In **Theme studio**, use **Pick element** to select a poster, heading, rating or backdrop on the page. It opens the corresponding controls. The style is shared across the gallery. Choose an illustration or a MAL anime poster for the background, tune the particle effects, shape the frames, style the favorite reveal, adjust type and glass, or set the score threshold. Your motion preferences take priority. Some effects, including glass fracture and favorite rituals, are specific to anime lists.
+
+![Scene controls and background posters](docs/studio.jpg)
+
+### Share with the community
+
+1. Open **My themes & codes**, name the design and choose **Save**. **Copy code** gives you a portable code without the local name. It can include the selected MAL poster URL and font names.
+2. **Submit to Workshop via GitHub** opens a public issue draft with your title and code. Add an anime inspiration if you like. Review it before posting from your GitHub account. Nothing is posted automatically.
+3. **Load from GitHub** fetches reviewed designs and optional public vote totals. Search by author, anime or title. Filter by color, atmosphere or effect. Select the artist to see their other designs. The **Vote** link opens their GitHub post, where you can leave a thumbs up.
+
+The community catalog starts empty. New submissions require review. Trending weighs public votes by age. Popular uses total votes. Hearts, collections and named designs stay in browser site storage. Back up custom codes before clearing site data. Gallery updates use public GitHub endpoints without account credentials. The built-in themes work without loading the feed.
+
+<details><summary>Maintainer guide</summary>
+
+Check a submitted code in a disposable profile, verify the artist, image and title, then append a reviewed snapshot to [themes.json](themes.json). Each entry needs a positive numeric `issue`, a short `title`, the GitHub `author`, the full `code`, an ISO date in `date`, an optional `anime` and a boolean `pick` for editorial selection. Add the `theme-approved` label to the issue to include public thumbs-up counts. The gallery reads up to 100 entries and 100 labeled issues. Edits to a submission never replace its approved snapshot. Remove an entry from the catalog to unpublish it.
+
+</details>
+
 ## Make it yours
 
 Open **Customize → Theme studio**, or use the sliders on an anime list. Start with Ember, Tide, Sakura or Graphite. Pick separate colors for the background, glow, panels, fields, text, titles, details, borders, buttons, links, scores, favorites, progress and runes. Changes preview immediately. **Apply** saves them on this device. **Esc** discards the preview.
 
-Open **My themes & codes** to save a named design in this browser. Select a saved palette to preview it. **Copy code** shares the current preview, including all 14 colors and the font family. It leaves out the theme name and account data. Paste an `MPG1-` code to preview the colors and see the font name, then **Apply** to load the font and use the theme. **Esc** cancels the preview. Saving a named copy is independent of applying it.
+Open **My themes & codes** to save a named design in this browser. Select a saved palette to preview it. **Copy code** shares the current preview, including all 14 colors and the font family. It leaves out the theme name and account data. Paste an `MPG1-` or `MPG2-` code to preview the colors and see the font name, then **Apply** to load the font and use the theme. **Esc** cancels the preview. Saving a named copy is independent of applying it.
 
-![Theme studio with the Tide palette and Open Sans](docs/theme.jpg)
+[See the original palette and code controls](docs/theme.jpg)
 
 Enter a Google Fonts family name in any letter case. The gallery matches names against a bundled list, so typing a font name stays local. **Apply** loads the selected family. Clear the field and apply to use the system font. Some fonts have limited character or weight support.
 
@@ -222,7 +260,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.6.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.0.0**.
 
 ### Automatic updates from GitHub
 
@@ -293,6 +331,6 @@ When you confirm a list edit, the gallery sends the anime ID, status, watched ep
 
 ## Development
 
-The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs`, `node test/anime.cjs`, `node test/community.cjs`, `node test/writing.cjs`, `node test/discovery.cjs`, `node test/search.cjs` and `node test/themes.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
+The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs`, `node test/anime.cjs`, `node test/community.cjs`, `node test/writing.cjs`, `node test/discovery.cjs`, `node test/search.cjs`, `node test/themes.cjs` and `node test/workshop.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
 
 MAL Poster Gallery is an independent project unaffiliated with MyAnimeList.
