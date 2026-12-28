@@ -1,12 +1,29 @@
 # <img src="icons/mask-48.png" width="36" height="36" alt=""> MAL Poster Gallery
 
-**A browser extension for browsing MyAnimeList profiles and anime lists as poster galleries.** Open your own list or a friend’s, then hover over a cover to see their rating, the MAL average and how far they’ve watched.
+**Turn MyAnimeList into a poster gallery.** Pick a show for tonight, see how your ratings compare with a friend’s, and browse any anime list you can access. Available as a browser extension or userscript. English by default, with Turkish in settings.
 
 **[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
+## Make MAL home yours
+
+Open [MyAnimeList](https://myanimelist.net/) to browse seasonal anime, rankings, episode updates, recommendations and news. The homepage follows the sections MAL supplies. Examples below use demo accounts and sample lists.
+
+![Wide showcase with a next episode, a pick from Plan to Watch and seasonal covers](docs/home.jpg)
+
+- Choose **Wide**, **Compact** or **Reel** in **Customize**. Drag the posters, choose a neighbor or use the arrow buttons. Pick a category to change the selection.
+- Move a section up or down, hide it, resize covers, or turn the floating runes and motion effects on or off. Discussions and the local favorites shelf start hidden. **Reset layout** restores the defaults for that page.
+- With a signed-in account, **What to watch tonight** uses your watchlist. Choose a show in progress, a series with one to three episodes left, a planned film, or a planned series of up to 13 episodes. Only groups with candidates appear. The die cycles through the pool before repeating. Genres you often rate 8 or higher get extra weight.
+- Press **/** to find titles in the current view. Submit to search MAL, or choose **MAL username** to open a profile. On small screens the menu beside the mask holds navigation shortcuts.
+
+![Switch from the wide showcase to the poster reel, select a title and save it locally](docs/home.gif)
+
+Use **Original home** for native widgets and account controls. Turn off **Open poster home by default** to start in the regular MAL layout. [Watch the home preview in full resolution](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.0.0/Home-preview.mp4).
+
+## Browse an anime list
+
 ![Watch progress fills, then the cover cracks beneath the pointer, separates into shards and comes back together.](docs/hover.gif)
 
-Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.9.0/Hover-preview.mp4)
+Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.0.0/Hover-preview.mp4)
 
 **Prefer just the reflection?** Turn off **Glass shatter on hover** in the sliders menu. You can also turn off **Floating runes** separately. If your system requests reduced motion, choose **Enable gallery effects** to opt in for this gallery.
 
@@ -14,13 +31,21 @@ Move across a cover to catch the light. Hold still for a little over a second an
 
 Want to see which shows a friend liked more than the MAL average? Open **Sort and filter** and choose **List owner’s score**. Hover over a poster to compare the scores, or press **Tab** to browse with the keyboard. Click a cover to open its anime page in a new tab.
 
-## Open a profile
+## Compare right on a profile
 
-Visit a profile to see the user’s anime and manga stats, recent updates and favorite covers. Choose a watch status to jump straight into that part of their list. Use the arrows or swipe to browse their favorites. The available sections depend on what MAL displays.
+Visit a friend’s profile. If MAL identifies you in its account menu, you’ll see **Taste match** without opening either list. Otherwise, enter your MAL username. The extension never asks for your password. Turn off **Compare profiles automatically** in **Customize** to start comparisons manually.
 
-![A demo profile with anime statistics, favorite covers and recent updates](docs/profile.jpg)
+![Two demo accounts with five shared favorites and five of seven ratings within one point](docs/profile.jpg)
 
-The favorites on a profile belong to that MAL user. The hearts in your gallery are your own local collection. Choose **Original profile** or press **Esc** for the full bio, friends, comments, messages and profile controls. The button in the lower corner brings back the poster view. Links to profile subpages, comments or URLs with query parameters open on the original site.
+Select **Both watched**, **Score gaps**, **Both loved**, **New to you** or **Both planned**. Shared plans are titles neither person has started. On the demo profile, five of seven common ratings are within one point, so the match is 71%. Below five shared ratings the percentage stays blank.
+
+**Shared favorites** compares the selections shown on both MAL profiles, including anime, manga, characters, people and studios when available. The heart button saves a separate, local collection. A private list can block the score comparison while shared profile favorites still work.
+
+Choose a genre or a rating in **Anime taste** to see the actual shows behind it. Anime and manga stats, recent updates, the About excerpt, friends, badges and community links depend on what MAL displays. Select a watch status to jump to that part of the list.
+
+![Interactive genre counts, score distribution and community sections](docs/taste.jpg)
+
+**Original profile** or **Esc** returns to custom bios, messages and account controls. The corner button reopens the gallery. Profile subpages and links with a query or anchor keep the original view.
 
 ## Compare with a friend
 
@@ -99,7 +124,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.9.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.0.0**.
 
 ### Automatic updates from GitHub
 
@@ -152,11 +177,11 @@ English is the default. Titles use the English name when available, with the ori
 
 ## Privacy and compatibility
 
-The gallery runs on MAL anime lists and the main page of a MAL profile. The profile view reads the information already on the page and loads images from MAL’s CDN. It starts as the page is being parsed, requests additional entries from MAL for long lists and loads covers from MAL’s CDN. The toolbar shortcut opens a dedicated MAL homepage URL and follows the account link in the site header. It does not request cookie access or save the account name.
+The gallery runs on the MAL homepage, profile roots and anime lists. It loads images from MAL’s CDN. The toolbar shortcut opens a dedicated MAL URL and follows the account link in the site header. No cookie permission is needed.
 
-Only when you choose **Compare** does the gallery look up your session in the MAL homepage header and request your list from MAL. It compares the entries in memory and does not store the comparison or send it to an external service. A blocked, empty or incomplete comparison list produces a prompt instead of guesses.
+Home and profile pages use MAL’s account menu to identify the signed-in user. **Use my MAL watchlist** lets home and your own profile read your anime list. Automatic comparison on another profile requests both lists and your MAL profile for shared favorites. You can turn these features off independently. On an anime list, the extra lookup runs when you choose **Compare**. Gallery data requests stay on MAL and use your existing access. Lists load in pages and comparisons run in memory. Missing or incomplete data does not produce a match percentage.
 
-Favorites belong to the browser profile, across lists and MAL logins. The extension saves anime metadata and the time you added each favorite in local extension storage. It does not save the list owner’s identity, score or watch progress. The userscript instead stores favorites in the site’s local storage, which is accessible to scripts on that origin. Both versions keep language and motion preferences in site storage. Similarity matching runs on the loaded list without an extra service. Use a backup file to move favorites manually between the two versions. There is no separate backend, analytics or cloud sync.
+Favorites belong to the browser profile, across lists and MAL logins. The extension saves anime metadata and the time you added each favorite in local extension storage. It does not save the list owner’s identity, score or watch progress. The userscript instead stores favorites in the site’s local storage, which is accessible to scripts on that origin. Both versions keep language, layout, motion and automatic loading preferences in site storage. Similarity matching runs on the loaded list without an extra service. Use a backup file to move favorites manually between the two versions. There is no separate backend, analytics or cloud sync.
 
 When you arrange posters, the gallery saves the ordered anime IDs and whether the order is active. It uses a hash of the list username as the local key. The extension uses extension storage and the userscript uses MAL site storage. These arrangements are local and are separate from the favorites backup.
 
@@ -164,6 +189,6 @@ It never edits your list or grants access to private lists. Manga lists are outs
 
 ## Development
 
-The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
+The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs` and `node test/portal.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
 
 MAL Poster Gallery is an independent project unaffiliated with MyAnimeList.

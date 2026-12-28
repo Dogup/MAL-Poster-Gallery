@@ -1,12 +1,14 @@
 // ==UserScript==
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
-// @description  Explore MyAnimeList profiles and anime lists, compare ratings and save favorite posters locally.
-// @version      1.9.0
+// @description  Customize MyAnimeList home, compare profiles and browse anime lists as poster galleries.
+// @version      2.0.0
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
 // @supportURL   https://github.com/Dogup/MAL-Poster-Gallery/issues
+// @match        https://myanimelist.net/
+// @match        https://www.myanimelist.net/
 // @match        https://myanimelist.net/animelist/*
 // @match        https://www.myanimelist.net/animelist/*
 // @match        https://myanimelist.net/profile/*
@@ -20,10 +22,11 @@
   'use strict';
   const match = location.pathname.match(/^\/animelist\/([a-zA-Z0-9_-]+)\/?$/i);
   const profile=!location.hash && !location.search && location.pathname.match(/^\/profile\/([a-zA-Z0-9_-]+)\/?$/i);
-  if ((!match && !profile) || window.top !== window || document.getElementById('anime-sahne')) return;
+  const home=location.pathname==='/' && !location.search && !location.hash;
+  if ((!match && !profile && !home) || window.top !== window || document.getElementById('anime-sahne')) return;
   if (document.getElementById('mpg-starting')) return;
   const dialogSelector='#qc-cmp2-main [role="dialog"], .qc-cmp-cleanslate [role="dialog"], .fc-consent-root [role="dialog"], dialog[open]:modal';
-  const hasDialog=()=>!!document.querySelector(dialogSelector)?.getClientRects().length;
+  const hasDialog=()=>[...document.querySelectorAll(dialogSelector)].some(el=>el.getClientRects().length);
   const curtain=document.createElement('div');
   curtain.id='mpg-starting';
   // Cover the native page during parsing. Never wait for all of MAL's scripts.
@@ -35,7 +38,7 @@
     @keyframes appear{to{opacity:.88}}
     @media(prefers-reduced-motion:reduce){svg{opacity:.88;animation:none}}
   </style><div role="status" aria-label="MAL Poster Gallery"><svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M2 6 Q2 3 4 4 L9 7 Q12 6 15 7 L20 4 Q22 3 22 6 L21 15 Q20 19 12 22 Q4 19 3 15Z M5 10 Q5 15 11 15 Q10 11 5 10 M19 10 Q19 15 13 15 Q14 11 19 10"/></svg></div>`;
-  let expired=false, nativeFirst=false;
+  let nativeFirst=home && setting('autoHome')==='off', expired=nativeFirst;
   const timeout=setTimeout(()=>{
     // Fail open on unrecognized or stalled documents. Never replace a page after the visitor starts using it.
     expired=nativeFirst=true;
@@ -48,7 +51,7 @@
       const html=document.documentElement;
       if (html && !expired && !curtain.isConnected) html.append(curtain);
       if (!expired && hasDialog()) { expired=true; uncover(); }
-      const data=profile?null:document.querySelector('table.list-table[data-items]');
+      const data=profile || home?null:document.querySelector('table.list-table[data-items]');
       if (!data && document.readyState==='loading') return;
       observer.disconnect();
       document.removeEventListener('readystatechange',check);
@@ -58,7 +61,7 @@
     document.addEventListener('readystatechange',check);
     check();
   });
-  if (!document.body || (!profile && !table && !document.querySelector('#list_surround, #list-container .list-table'))) {
+  if (!document.body || (!profile && !home && !table && !document.querySelector('#list_surround, #list-container .list-table'))) {
     uncover();
     return;
   }
@@ -69,7 +72,7 @@
   const t=(en,turkish)=>tr?turkish:en;
   const labels = tr ? { 7:'Tümü', 1:'İzleniyor', 2:'Tamamlandı', 3:'Beklemede', 4:'Bırakıldı', 6:'Planlandı' } :
     { 7:'All', 1:'Watching', 2:'Completed', 3:'On hold', 4:'Dropped', 6:'Plan to watch' };
-  const owner = profile ? profile[1] : document.body.dataset.ownerName || match[1];
+  const owner = profile ? profile[1] : home ? '' : document.body.dataset.ownerName || match[1];
   const params = new URLSearchParams(location.search);
   const status = Number(params.get('status'));
   const states = [7,1,2,3,4,6];
@@ -114,7 +117,7 @@
     const type = tr ? ({ Movie:'Film', Special:'Özel', 'TV Special':'TV Özel' })[format] || format : format;
     const year = num(x.anime_season?.year);
     return {
-      id, title:display, original:title, eng, year, type, format, rawGenres:genres, members:num(x.anime_total_members), genres:tr ? translated : genres, images:covers(x.anime_image_path),
+      id, title:display, original:title, eng, year, type, format, airing:num(x.anime_airing_status), rawGenres:genres, members:num(x.anime_total_members), genres:tr ? translated : genres, images:covers(x.anime_image_path),
       url:'/anime/'+id, watched:num(x.num_watched_episodes), episodes:num(x.anime_num_episodes),
       rank:num(x.anime_popularity), mal:num(x.anime_score_val), score:num(x.score), status:num(x.status), updated:num(x.updated_at),
       again:!!Number(x.is_rewatching),
@@ -146,6 +149,7 @@
     return url.href;
   }
   async function requestMAL(url,signal,format='json') {
+    if (signal?.aborted) throw new DOMException('Cancelled','AbortError');
     const controller=new AbortController();
     const cancel=()=>controller.abort();
     const timer=setTimeout(cancel,18000);
@@ -223,6 +227,7 @@
     search:'<circle cx="10.5" cy="10.5" r="7.3"/><path d="m16 16 5 5"/>',
     close:'<path d="M6 6 18 18M6 18 18 6"/>',
     filters:'<path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.3"/><circle cx="15" cy="17" r="2.3"/>',
+    menu:'<path d="M3 5h18M3 12h18M3 19h18"/>',
     grid:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
     focus:'<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M3 6v12M21 6v12"/>',
     out:'<path d="M6 18 18 6M6 6h12v12"/>',
@@ -259,7 +264,7 @@
           <span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 1.9.0</small>
+          <small id="version">MAL Poster Gallery · 2.0.0</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -393,10 +398,10 @@
   let lookup=null;
   const scoreOf=row=>Number.isInteger(row?.score) && row.score>=1 && row.score<=10 ? row.score : 0;
   const seen=row=>!!row && (row.watched>0 || row.status===2 || row.again);
-  function compareLists(name,mine) {
+  function compareLists(name,mine,otherList=items) {
     let rated=0,close=0,order=0;
     const groups={both:[],gaps:[],loved:[],picks:[]};
-    for (const row of items.values()) {
+    for (const row of otherList.values()) {
       if (!seen(row)) continue;
       const other=mine.get(row.id);
       const theirs=scoreOf(row), yours=scoreOf(other);
@@ -428,25 +433,21 @@
     // Keep the document inert. No scripts, images or links are mounted.
     const template=document.createElement('template');
     template.innerHTML=html;
-    for (const a of template.content.querySelectorAll('a.header-profile-link[href], .header-profile a[href], #header-profile-dropdown a[href]')) {
-      let url;
-      try { url=new URL(a.getAttribute('href'),location.origin); } catch { continue; }
-      const found=url.pathname.match(/^\/profile\/([A-Za-z0-9_-]+)\/?$/);
-      if (url.origin===location.origin && found) return found[1];
-    }
-    return '';
+    return account(template.content);
   }
-  async function readPeer(name,signal) {
+  async function readPeer(name,signal,full=false) {
     const rows=new Map();
     for (let start=0; ; ) {
-      const page=await requestMAL(listURL(name,start),signal);
+        const page=await requestMAL(listURL(name,start),signal);
       if (!Array.isArray(page) || (!start && !page.length)) throw new Error('Unavailable list');
       for (const entry of page) {
         const id=Number(entry?.anime_id), status=Number(entry?.status);
         const watched=Number(entry?.num_watched_episodes);
         if (!Number.isSafeInteger(id) || id<=0 || rows.has(id) || ![1,2,3,4,6].includes(status) ||
             !Number.isSafeInteger(watched) || watched<0 || entry.num_watched_episodes==null) throw new Error('Incomplete list');
-        rows.set(id,{status,watched,score:Number(entry.score),again:!!Number(entry.is_rewatching)});
+        const row=full?normalize(entry):{status,watched,score:Number(entry.score),again:!!Number(entry.is_rewatching)};
+        if (!row) throw new Error('Missing entry');
+        rows.set(id,row);
       }
       if (page.length<300) return rows;
       start+=page.length;
@@ -909,6 +910,7 @@
     try { return JSON.parse(value); } catch { return null; }
   }
   function favoriteChanged() {
+    if (home) {portal?.shelf();return;}
     paintFavorites();
     if (state.saved && !release) refresh();
   }
@@ -1408,11 +1410,11 @@
     skyFrame=0;
     const width=sky.clientWidth, height=sky.clientHeight;
     if (!width || !height) return;
-    const layout=getComputedStyle(grid);
-    const gridMode=!grid.hidden && grid.children.length;
+    const layout=grid.isConnected?getComputedStyle(grid):null;
+    const gridMode=grid.isConnected && !grid.hidden && grid.children.length;
     const columns=gridMode?layout.gridTemplateColumns.split(' ').length:0;
     const first=gridMode?grid.firstElementChild.getBoundingClientRect():null;
-    const gap=parseFloat(layout.columnGap);
+    const gap=parseFloat(layout?.columnGap);
     const key=[width,height,columns,first?.left,first?.width,gap].join('/');
     if (key===skyKey) return;
     clearCursor();
@@ -2544,6 +2546,7 @@
 
   let previousOverflow,previousPriority,wasInert,requested=true;
   // Yield to the site consent dialog until the visitor has made a choice.
+  let portal=null;
   function syncVisibility() {
     const blocked=hasDialog();
     const open=requested && !blocked;
@@ -2562,9 +2565,10 @@
       hideActive();
     }
     app.hidden=!open;
+    if (open) portal?.show(); else portal?.hide();
     if (!open) {cancelDrag();stopDial();endSummon();endRelease();}
     scheduleSky();
-    if(open) { scroller.focus({preventScroll:true}); if (!profile) requestAnimationFrame(fillViewport); }
+    if(open) { scroller.focus({preventScroll:true}); if (match) requestAnimationFrame(fillViewport); }
     else if (!blocked) $('#resume').focus({preventScroll:true});
   }
   function mount() {
@@ -2688,61 +2692,1122 @@
     observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','role','hidden','aria-hidden','style','class']});
     syncVisibility();
   }
+  // Native pages are untrusted. Read only the sections MAL owns and build
+  // new links from lists of permitted paths instead of copying markup.
+  const text=node=>node?.textContent?.replace(/\s+/g,' ').trim() || '';
+  function malURL(a) {
+    const href=a?.getAttribute('href');
+    if (!href) return null;
+    try {
+      const url=new URL(href,location.origin);
+      if (url.origin===location.origin && !url.username && !url.password) return url;
+    } catch { /* Ignore malformed links. */ }
+    return null;
+  }
+  const safePath=a=>malURL(a)?.pathname || '';
+  const anchor=(path,label,cls='')=>{
+    const a=make('a',cls,label);
+    a.href=location.origin+path;
+    return a;
+  };
+  function account(doc=document) {
+    const names=new Map();
+    const fromMenu=a=>!a.closest('#content, .content-container, .user-profile, .user-comments, .profile-about-user, .widget-container');
+    if ([...doc.querySelectorAll('a#malLogin, .header-menu-login a.btn-login, a.btn-login[href*="/login.php"], .header-menu .header-info a[href*="/login.php"]')].some(fromMenu)) return '';
+    for (const a of doc.querySelectorAll('a.header-profile-link[href], .header-profile a[href], #header-profile-dropdown a[href]')) {
+      if (!fromMenu(a)) continue;
+      const name=safePath(a).match(/^\/profile\/([A-Za-z0-9_-]+)\/?$/)?.[1];
+      if (name) names.set(name.toLowerCase(),name);
+    }
+    return names.size===1 ? [...names.values()][0] : '';
+  }
+  function picture(image,kind) {
+    if (!image) return [];
+    for (const src of [image.dataset.src,image.dataset.bg,image.getAttribute('src')]) {
+      if (!src) continue;
+      try {
+        const url=new URL(src,location.origin);
+        if (url.origin!=='https://cdn.myanimelist.net' || url.username || url.password) continue;
+        if (kind==='anime') {
+          const versions=covers(url.href);
+          if (versions.length) return versions;
+        } else if (/^\/(?:r\/\d+x\d+\/)?(?:images\/(?:userimages|badge|manga|characters|people|company|anime)|s\/common\/(?:userimages|uploaded_files))\//.test(url.pathname)) return [url.href];
+      } catch { /* Try the fallback source. */ }
+    }
+    return [];
+  }
+  function entry(a,kind) {
+    const parts=safePath(a).match(/^\/(anime|manga|character|people|anime\/producer)\/(\d+)(?:\/|$)/);
+    if (!parts || parts[1]!==kind || !Number.isSafeInteger(+parts[2]) || +parts[2]<1) return null;
+    const image=a.querySelector('img');
+    const title=str(a.closest('.btn-fav')?.title) || text(a.querySelector('.title')) || str(image?.alt) ||
+      text(a.parentElement?.querySelector('.data > a')) || str(a.title) || text(a);
+    return {id:+parts[2],kind,url:'/'+kind+'/'+Number(parts[2]),title:title || '#'+parts[2],images:picture(image,kind),sub:text(a.querySelector('.users'))};
+  }
+  function profileBlocks(doc,name) {
+    const pane=doc.querySelector('#content > .content-container');
+    const left=pane?.querySelector(':scope > .container-left > .user-profile');
+    const right=pane?.querySelector(':scope > .container-right');
+    if (!left || !right) return null;
+    const available=['anime','manga'].filter(kind=>[...left.querySelectorAll('.user-button a[href]')].some(a=>
+      safePath(a).replace(/\/$/,'').toLowerCase()===('/'+kind+'list/'+name).toLowerCase()));
+    if (!available.length) return null;
+    const groups=[];
+    for (const [key,kind,label] of [
+      ['anime','anime','Anime'],['manga','manga','Manga'],['character','character',t('Characters','Karakterler')],
+      ['person','people',t('People','Kişiler')],['company','anime/producer',t('Studios','Stüdyolar')]
+    ]) {
+      const group=right.querySelector(':scope > #'+key+'_favorites, :scope > .favmore > #'+key+'_favorites');
+      const unique=new Map();
+      for (const a of group?.querySelectorAll('.fav-slide > li.btn-fav > a[href]') || []) {
+        const row=entry(a,kind);
+        if (row && !unique.has(row.url)) unique.set(row.url,{...row,category:label});
+      }
+      if (unique.size) groups.push({label,rows:[...unique.values()]});
+    }
+    const stats=kind=>right.querySelector(':scope > .stats.'+kind+', :scope > #statistics .stats.'+kind);
+    const total=text(stats('anime')?.querySelector('.stats-data li')?.lastElementChild).replace(/,/g,'');
+    return {left,right,available,groups,stats,total:/^\d+$/.test(total)?Number(total):null};
+  }
+  function setting(key,fallback='') {
+    try { return localStorage.getItem('mpg.'+key) ?? fallback; } catch { return fallback; }
+  }
+  function saveSetting(key,value) {
+    try { localStorage.setItem('mpg.'+key,value);return true; } catch { return false; }
+  }
+  function action(label,fn,cls='') {
+    const btn=make('button',cls,label);
+    btn.type='button';btn.onclick=fn;
+    return btn;
+  }
+  function compactCover(row,cls='mini-cover') {
+    const link=anchor(row.url,'',cls);
+    link.title=row.title;link.setAttribute('aria-label',row.title);
+    link.append(poster(row));
+    if (!row.images.length) link.classList.add('missing');
+    return link;
+  }
+  function profileDuet(slot,blocks,reader,taste) {
+    const manual=make('form','pair-form');
+    const input=make('input','');
+    input.type='text';input.autocomplete='off';input.maxLength=64;
+    input.placeholder=t('Your MAL username','MAL kullanıcı adın');
+    input.setAttribute('aria-label',input.placeholder);
+    const go=make('button','warm',t('Compare','Karşılaştır'));
+    const note=make('span','pair-tip');
+    note.setAttribute('role','status');
+    manual.append(note,input,go);
+    const summary=make('div','duet-summary');
+    const left=make('div','duet-core'),right=make('div','shared-favorites');
+    const results=make('section','duet-results');
+    results.hidden=summary.hidden=true;
+    summary.append(left,right);slot.append(manual,summary,results);
+    let task,paired,selected='',last='',ready=false,shared=null;
+    function ask(message='') {
+      manual.hidden=false;summary.hidden=results.hidden=true;
+      note.textContent=message || t('Compare your taste with ','Zevkini karşılaştır · ')+owner;
+    }
+    function cancel() {
+      task?.abort();task=null;
+    }
+    function inspect(group,source) {
+      const rows=group==='shared'?shared:paired?.groups[group];
+      const open=selected!==group && !!rows?.length;
+      selected=open?group:'';
+      for (const el of summary.querySelectorAll('[data-pair]')) el.setAttribute('aria-expanded',String(el.dataset.pair===selected));
+      results.hidden=!open;
+      results.replaceChildren();
+      if (!open) return;
+      const label=group==='shared'?t('Shared MAL favorites','Ortak MAL favorileri'):group==='planned'?t('Plan to watch together','Birlikte izlenecekler'):groupLabels[group];
+      const heading=make('div','section-head');
+      const close=action(t('Close','Kapat'),()=>{inspect(group);source.focus();},'profile-all');
+      heading.append(make('h3','',label+' · '+fmt.format(rows.length)),close);
+      const list=make('div','duet-list');
+      const more=action(t('Show more','Daha fazla'),fill,'more-pairs');
+      let i=0;
+      function fill() {
+        for (const row of rows.slice(i,i+12)) {
+          const a=anchor(row.url,'','duet-row'),copy=make('span','');
+          copy.append(make('b','',row.title));
+          if (group==='shared') copy.append(make('small','',row.category));
+          else if (group==='planned') copy.append(make('small','',[row.type,row.episodes?t(row.episodes+' eps',row.episodes+' bölüm'):'',row.mal?'MAL ★ '+row.mal.toFixed(2):''].filter(Boolean).join(' · ')));
+          else {
+            const yours=row.peer.score || '—', theirs=row.score || '—';
+            const line=make('small','');
+            line.append(make('span','mint',group==='picks'?(row.peer.planned?t('Planned','Planlandı'):t('Not on your list','Listende yok')):last+' '+yours),
+              document.createTextNode('   ·   '+owner+' '+theirs));
+            copy.append(line);
+            if (group==='gaps') a.append(make('strong','gap-number','Δ '+Math.abs(yours-theirs)));
+          }
+          a.prepend(poster(row),copy);list.append(a);i++;
+        }
+        more.hidden=i===rows.length;
+      }
+      results.append(heading,list,more);fill();
+    }
+    function groupButton(group,label,rows) {
+      const btn=action(label,()=>inspect(group,btn),'pair-button');
+      btn.dataset.pair=group;btn.setAttribute('aria-expanded',String(selected===group));
+      btn.disabled=!rows.length;
+      btn.append(make('b','',fmt.format(rows.length)));
+      return btn;
+    }
+    function showShared(rows) {
+      shared=rows;
+      right.replaceChildren();
+      if (!rows) {
+        right.append(make('span','',t('MAL favorites unavailable','MAL favorilerine ulaşılamıyor')));
+        return;
+      }
+      const choice=groupButton('shared',t('Shared favorites','Ortak favoriler'),rows);
+      const pictures=make('div','shared-covers');
+      for (const row of rows.slice(0,5)) pictures.append(compactCover(row));
+      if (rows.length===1) {
+        const label=make('span','single-shared');
+        label.append(make('b','',rows[0].title),make('small','',rows[0].category));
+        pictures.append(label);
+      }
+      right.append(choice,pictures,make('small','',t('From the two MAL profiles','İki MAL profilinde görünenler')));
+    }
+    function showPairs(data) {
+      paired=data;
+      const score=data.rated>=5?Math.round(100*data.close/data.rated):null;
+      const seal=make('div','taste-seal');
+      seal.style.setProperty('--match',String(score || 0));
+      seal.innerHTML='<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"/><circle class="gauge" cx="60" cy="60" r="54" pathLength="100"/><circle cx="60" cy="60" r="48"/></svg>';
+      seal.append(make('strong','sync-value',score==null?'—':score+'%'),make('small','',t('Taste match','Zevk uyumu')));
+      const body=make('div','duet-info'),buttons=make('div','duet-actions');
+      const heading=make('h2','',last+' & '+owner);
+      const proof=score==null?t('Rate 5 shows in common to see your match.','Uyum için 5 ortak puan gerekiyor.')+' ('+data.rated+'/5)':
+        t(data.close+' of '+data.rated+' shared ratings within one point',data.rated+' ortak puanın '+data.close+' tanesinde fark en fazla bir');
+      for (const [key,label] of Object.entries({...groupLabels,planned:t('Both planned','İkiniz de planladınız')})) {
+        buttons.append(groupButton(key,label,data.groups[key]));
+      }
+      body.append(heading,make('p','',proof),buttons);
+      left.replaceChildren(seal,body);
+    }
+    async function start(name) {
+      if (!/^[a-z0-9_-]{1,64}$/i.test(name)) return ask(t('Check the username.','Kullanıcı adını kontrol et.'));
+      if (name.toLowerCase()===owner.toLowerCase()) return ask(t('Choose a different MAL username.','Başka bir MAL kullanıcı adı seç.'));
+      cancel();
+      const job=task=new AbortController(),signal=job.signal;
+      last=name;ready=false;manual.hidden=true;summary.hidden=false;
+      paired=shared=null;selected='';results.hidden=true;results.replaceChildren();
+      left.replaceChildren(make('span','loading-text',t('Comparing both anime lists…','Anime listeleri karşılaştırılıyor…')));
+      right.replaceChildren(make('span','loading-text',t('Checking MAL favorites…','MAL favorilerine bakılıyor…')));
+      const pending=make('div','pair-options');
+      const reset=action(t('Cancel','İptal'),()=>{cancel();last='';pending.remove();ask();input.focus();},'profile-all');
+      pending.append(reset);slot.querySelector('.pair-options')?.remove();slot.append(pending);
+      // The profile and list comparison fail independently. Never publish a
+      // percentage based on a partial list or assume a private shelf is empty.
+      const ownProfile=requestMAL('/profile/'+name,signal,'text').then(html=>{
+        const doc=document.createElement('template');doc.innerHTML=html;
+        const mine=profileBlocks(doc.content,name);
+        if (!mine) throw new Error('Profile unavailable');
+        const keys=new Set(mine.groups.flatMap(g=>g.rows.map(r=>r.url)));
+        if (job===task) showShared(blocks.groups.flatMap(g=>g.rows).filter(r=>keys.has(r.url)));
+        return mine.total;
+      }).catch(()=>{if(job===task) showShared(null);return null;});
+      const lists=new AbortController();
+      signal.addEventListener('abort',()=>lists.abort(),{once:true});
+      const pair=Promise.all([readPeer(owner,lists.signal,true),readPeer(name,lists.signal,true)]).catch(()=>{
+        lists.abort();return null;
+      });
+      const [totals,both]=await Promise.all([ownProfile,pair]);
+      if (job!==task) return;
+      if (both && (blocks.total==null || blocks.total===both[0].size) && (totals==null || totals===both[1].size)) {
+        const [other,mine]=both;
+        taste.draw(other);
+        const data=compareLists(name,mine,other);
+        data.groups.planned=[...other.values()].filter(r=>r.status===6 && !seen(r) && mine.get(r.id)?.status===6 && !seen(mine.get(r.id))).sort(compare.score);
+        showPairs(data);
+      } else left.replaceChildren(make('p','',t('Couldn’t read both complete lists. One may be private or unavailable.','Tam listeler okunamadı. Liste gizli olabilir veya bağlantı kesilmiş olabilir.')));
+      ready=true;
+      pending.replaceChildren();
+      if (!paired || !shared) pending.append(action(t('Retry','Yeniden dene'),()=>start(name),'profile-all'));
+      pending.append(action(t('Change user','Kullanıcı değiştir'),()=>{cancel();ready=false;last='';pending.remove();ask();input.focus();},'profile-all'));
+    }
+    manual.onsubmit=e=>{e.preventDefault();start(input.value.trim());};
+    ask();
+    return {
+      show(){
+        if (ready || task || !reader || setting('autoCompare')==='off') return;
+        start(reader);
+      },
+      hide(){if (!ready && task) {cancel();ask();slot.querySelector('.pair-options')?.remove();}},
+      clear(){cancel();last='';ready=false;slot.querySelector('.pair-options')?.remove();ask();}
+    };
+  }
   // Build a read-only profile from MAL's own markup. Keep the original page
   // intact for account actions, custom bios, messages and comments.
-  function mountProfile() {
-    const pane=document.querySelector('#content .content-container');
-    const left=pane?.querySelector('.container-left .user-profile');
-    const right=pane?.querySelector('.container-right');
-    if (!left || !right || location.hash || location.search) return;
-    const text=node=>node?.textContent?.replace(/\s+/g,' ').trim() || '';
-    const listPath=kind=>'/'+kind+'list/'+owner;
-    const safePath=a=>{
-      try {
-        const url=new URL(a.getAttribute('href'),location.origin);
-        if (url.origin===location.origin && !url.username && !url.password) return url.pathname;
-      } catch { /* Ignore missing links. */ }
-      return '';
-    };
-    const available=['anime','manga'].filter(kind=>[...left.querySelectorAll('.user-button a[href]')].some(a=>
-      safePath(a).replace(/\/$/,'').toLowerCase()===listPath(kind).toLowerCase()));
-    if (!available.length) return;
-    const anchor=(path,label,cls='')=>{
-      const a=make('a',cls,label);a.href=location.origin+path;return a;
-    };
-    const picture=(image,kind)=>{
-      if (!image) return [];
-      for (const src of [image.dataset.src,image.getAttribute('src')]) {
-        if (!src) continue;
-        try {
-          const url=new URL(src,location.origin);
-          if (url.origin!=='https://cdn.myanimelist.net' || url.username || url.password) continue;
-          if (kind==='anime') {
-            const versions=covers(url.href);
-            if (versions.length) return versions;
-          } else if (/^\/(?:images|r\/\d+x\d+\/images|s\/common\/userimages)\//.test(url.pathname)) return [url.href];
-        } catch { /* Try the fallback source. */ }
+  function community(blocks,bio,links) {
+    const {left,right}=blocks;
+    const section=make('section','community');
+    const base='/profile/'+owner+'/';
+    const names={reviews:t('Reviews','İncelemeler'),recommendations:t('Recommendations','Öneriler'),
+      stacks:t('Interest stacks','Seçkiler'),clubs:t('Clubs','Kulüpler')};
+    const numbers=make('div','creator-links'),meta=make('span','member-since');
+    const headings=new Map([...left.querySelectorAll('h4 a')].map(a=>[safePath(a).toLowerCase(),text(a).match(/[\d,]+/)?.[0]]));
+    for (const el of left.querySelectorAll('.user-status li')) {
+      const a=el.querySelector('a[href]'),path=safePath(a);
+      const name=text(el.querySelector('.user-status-title'));
+      const value=text(el.querySelector('.user-status-data'));
+      if (!a) {
+        if (name==='Joined' && value) meta.append(make('span','',t('Joined ','Katılım · ')+value));
+        continue;
       }
-      return [];
-    };
-    const entry=(a,kind)=>{
-      if (!a) return null;
-      const path=safePath(a);
-      const parts=path.match(/^\/(anime|manga|character|people|anime\/producer)\/(\d+)(?:\/|$)/);
-      if (!parts || parts[1]!==kind) return null;
-      const image=a.querySelector('img');
-      const name=str(a.closest('.btn-fav')?.title) || text(a.querySelector('.title')) || str(image?.alt) || text(a.parentElement.querySelector('.data > a'));
-      if (!name) return null;
-      return {url:'/'+kind+'/'+parts[2],title:name,images:picture(image,kind),sub:text(a.querySelector('.users'))};
-    };
+      const tab=Object.keys(names).find(k=>path.toLowerCase()===(base+k).toLowerCase());
+      let label=names[tab],href=base+tab;
+      if (path.toLowerCase()===('/blog/'+owner).toLowerCase()) {label=t('Blog posts','Blog yazıları');href=path;}
+      if (path==='/forum/search' && malURL(a)?.searchParams.get('u')?.toLowerCase()===owner.toLowerCase()) {
+        label=t('Forum posts','Forum yazıları');href='/forum/search?u='+owner+'&q=&uloc=1&loc=-1';
+      }
+      if (!label || !/^[\d,]+$/.test(value) || !Number(value.replace(/,/g,''))) continue;
+      const jump=anchor(href,label);
+      jump.append(make('b','',value));numbers.append(jump);
+    }
+    const linkToNative=(label,el)=>action(label,()=>{
+      requested=false;syncVisibility();
+      if (!app.hidden) return;
+      requestAnimationFrame(()=>el.scrollIntoView({block:'start'}));
+    },'native-jump');
+    const comments=right.querySelector(':scope > .user-comments');
+    if (comments) numbers.append(linkToNative(t('Comments','Yorumlar'),comments));
+    const copy=right.querySelector(':scope > .user-profile-about');
+    if (copy) {
+      const about=make('div','profile-bio');
+      const title=make('div','section-head');
+      title.append(make('h2','',t('About ','Hakkında · ')+owner),linkToNative(t('Original layout','Özgün tasarım'),copy));
+      about.append(title);
+      // The native About block can contain arbitrary tables and third-party
+      // embeds. Use a text excerpt, leaving interactive markup in its own page.
+      const parts=[];
+      const walker=document.createTreeWalker(copy,NodeFilter.SHOW_TEXT);
+      for (let n=walker.nextNode();n;n=walker.nextNode()) {
+        if (n.parentElement.closest('script,style,noscript,button,[hidden],[aria-hidden="true"],[class*="spoiler" i],[style*="display:none" i],[style*="display: none" i]')) continue;
+        const piece=text(n);
+        if (piece) parts.push(piece);
+      }
+      const content=parts.join(' ');
+      if (content) {
+        const p=make('p','about-copy');
+        let expanded=false;
+        const expand=action('',()=>{expanded=!expanded;draw();},'expand-bio');
+        function draw() {
+          p.textContent=expanded || content.length<=330?content:content.slice(0,330).trimEnd()+'…';
+          expand.textContent=expanded?t('Show less','Daralt'):t('Read more','Devamını oku');
+          expand.setAttribute('aria-expanded',String(expanded));
+        }
+        draw();about.append(p);if (content.length>330) about.append(expand);
+      } else about.append(linkToNative(t('View the custom profile on MAL','MAL’daki özel profili aç'),copy));
+      section.append(about);
+    }
+    if (numbers.childElementCount) {
+      const activity=make('div','contributions');
+      activity.append(make('h2','',t('Community','Topluluk')),numbers);
+      section.append(activity);
+    }
+    for (const kind of ['friends','badges']) {
+      const entries=make('div',kind+'-row');
+      const count=headings.get((base+kind).toLowerCase());
+      const people=kind==='friends';
+      if (people) {
+        if (count) meta.append(anchor(base+kind,t(count+' friends',count+' arkadaş')));
+        for (const friend of left.querySelectorAll('.user-friends a[href]')) {
+          const name=safePath(friend).match(/^\/profile\/([A-Za-z0-9_-]+)\/?$/)?.[1];
+          if (!name || entries.childElementCount>=24) continue;
+          const a=anchor('/profile/'+name,'','friend-link');
+          const portrait=make('i','',name.slice(0,1).toUpperCase());
+          const images=picture(friend);
+          if (images.length) portrait.append(poster({images}));
+          a.title=name;a.append(portrait,make('span','',name));entries.append(a);
+        }
+      } else {
+        for (const node of left.querySelectorAll('.user-badges .user-badge')) {
+          const images=picture(node);
+          const label=str(node.title) || text(node);
+          if (!images.length || entries.childElementCount>=24) continue;
+          const img=poster({images});img.alt=img.title=label;img.classList.add('badge-art');entries.append(img);
+        }
+      }
+      if (!entries.childElementCount && !count) continue;
+      const heading=make('div','section-head'),group=make('div','social-group');
+      heading.append(make('h2','',people?t('Friends','Arkadaşlar'):t('Badges','Rozetler')),
+        anchor(base+kind,t('View all','Tümü')+(count?' · '+count:''),'profile-all'));
+      group.append(heading,entries);section.append(group);
+    }
+    if (meta.childElementCount) bio.insertBefore(meta,links);
+    if (section.childElementCount) {
+      links.append(action(t('More','Daha fazla'),()=>{
+        section.scrollIntoView({block:'start',behavior:motionEnabled('effects')?'smooth':'instant'});
+        section.focus({preventScroll:true});
+      },'jump-details'));
+      section.tabIndex=-1;
+    }
+    return section;
+  }
+
+  function openPortal(reader) {
     app.classList.add('profile-view');
-    app.setAttribute('aria-label',t('MyAnimeList profile','MyAnimeList profili'));
-    const head=$('header');
-    head.innerHTML=`<div class="profile-head"><strong>${icon('logo')} MAL Poster Gallery</strong>
-      <button id="profile-native">${t('Original profile','Orijinal profil')} ${icon('out')}</button></div>`;
-    scroller.replaceChildren();
+    if (home) app.append(toast);
+    if (home) app.classList.add('home-view');
+    const caption=home?t('MyAnimeList home','MyAnimeList ana sayfası'):t('MyAnimeList profile','MyAnimeList profili');
+    app.setAttribute('aria-label',caption);
+    const head=make('div','profile-head');
+    const logo=anchor('/','','portal-brand');
+    logo.setAttribute('aria-label',t('MAL Poster Gallery home','MAL Poster Gallery ana sayfası'));
+    logo.innerHTML='<strong>'+icon('logo')+'<span>MAL Poster Gallery</span></strong>';
+    const browse=make('div','portal-nav');
+    const menu=action('',()=>panel(browse.classList.contains('open')?null:browse));
+    menu.id='portal-menu';menu.innerHTML=icon('menu');
+    menu.setAttribute('aria-label',t('Navigation','Gezinme'));
+    browse.id='portal-links';menu.setAttribute('aria-controls',browse.id);
+    browse.setAttribute('role','navigation');
+    if (!home) browse.append(anchor('/',t('Home','Ana sayfa')));
+    browse.append(anchor('/anime/season',t('Season','Sezon')),anchor('/topanime.php',t('Top anime','En iyi animeler')));
+    if (reader) {
+      const mine=anchor('/animelist/'+reader,t('My list','Listem'));
+      mine.className='my-list';browse.append(mine);
+    }
+    const searchLabel=t('Search MAL (/)','MAL’da ara (/)');
+    const original=home?t('Original home','Orijinal sayfa'):t('Original profile','Orijinal profil');
+    const native=action(original,()=>{requested=false;syncVisibility();});
+    native.id='profile-native';native.insertAdjacentHTML('beforeend',icon('out'));
+    const actions=make('div','portal-tools');
+    actions.innerHTML=button('portal-find','search',searchLabel)+button('customize','filters',t('Customize','Özelleştir'));
+    const accountLink=reader?anchor('/profile/'+reader,reader,'user-link'):anchor('/login.php',t('Log in','Giriş yap'),'user-link');
+    accountLink.title=accountLink.textContent;
+    const accountShortcut=accountLink.cloneNode(true);
+    accountShortcut.className='mobile-profile';browse.append(accountShortcut);
+    actions.append(accountLink,native);head.append(logo,menu,browse,actions);
+    $('header').replaceChildren(head);
     const page=make('div','profile-page');
-    scroller.append(page);
+    scroller.replaceChildren(page);
+    const find=make('form','portal-search');
+    find.hidden=true;
+    const field=make('input','');field.type='search';field.autocomplete='off';field.required=true;
+    field.placeholder=t('Search MyAnimeList','MyAnimeList’te ara');
+    field.setAttribute('aria-label',field.placeholder);
+    const scope=make('select','');
+    scope.setAttribute('aria-label',t('Search in','Arama alanı'));
+    for (const [val,label] of [['all',t('All','Tümü')],['anime','Anime'],['manga','Manga'],['profile',t('MAL username','MAL kullanıcı adı')]]) {
+      const opt=make('option','',label);opt.value=val;scope.append(opt);
+    }
+    const submit=make('button','warm',t('Search','Ara'));
+    const results=make('div','instant-results');
+    const source=new Map();
+    find.append(scope,field,submit,results);$('header').append(find);
+    const searchButton=$('#portal-find'),settingsButton=$('#customize');
+    const prefs=make('aside','portal-prefs');
+    prefs.hidden=true;
+    const title=t('Customize','Özelleştir');
+    prefs.setAttribute('aria-label',title);
+    const top=make('div','section-head');
+    top.innerHTML='<h2>'+title+'</h2>'+button('prefs-close','close',t('Close','Kapat'));
+    prefs.append(top);$('header').append(prefs);
+    settingsButton.append(make('span','',title));
+    function panel(which,focus=false) {
+      browse.classList.toggle('open',which===browse);
+      menu.setAttribute('aria-expanded',String(which===browse));
+      find.hidden=which!==find;prefs.hidden=which!==prefs;
+      searchButton.setAttribute('aria-expanded',String(!find.hidden));
+      settingsButton.setAttribute('aria-expanded',String(!prefs.hidden));
+      if (!find.hidden) field.focus();
+      if (!prefs.hidden) $('#prefs-close').focus();
+      if (focus) focus.focus();
+    }
+    panel(null);
+    searchButton.onclick=()=>panel(find.hidden?find:null);
+    settingsButton.onclick=()=>panel(prefs.hidden?prefs:null);
+    $('#prefs-close').onclick=()=>panel(null,settingsButton);
+    app.addEventListener('pointerdown',e=>{if (!e.target.closest('header')) panel(null);});
+    find.onsubmit=e=>{
+      e.preventDefault();
+      const query=field.value.trim();
+      if (!query) return;
+      if (scope.value==='profile') {
+        if (!/^[a-z0-9_-]{1,64}$/i.test(query)) {
+          field.setCustomValidity(t('Enter a MAL username.','MAL kullanıcı adını gir.'));field.reportValidity();return;
+        }
+        location.assign('/profile/'+query);return;
+      }
+      const path=scope.value==='all'?'/search/all':'/'+scope.value+'.php';
+      location.assign(path+'?q='+encodeURIComponent(query));
+    };
+    function suggestions() {
+      field.setCustomValidity('');results.replaceChildren();
+      const q=fold(field.value);
+      if (!q || scope.value==='profile') return;
+      for (const row of source.values()) {
+        if (scope.value!=='all' && !row.url.startsWith('/'+scope.value+'/')) continue;
+        if (!(row.search || fold(row.title)).includes(q)) continue;
+        const a=anchor(row.url,'','quick-match');
+        a.append(poster(row),make('span','',row.title));results.append(a);
+        if (results.childElementCount>=6) break;
+      }
+    }
+    scope.onchange=field.oninput=suggestions;
+    const refreshMotion=()=>{
+      app.classList.toggle('still',!motionEnabled('effects'));scheduleSky();
+    };
+    reduceMotion.addEventListener('change',refreshMotion);
+    window.addEventListener('resize',scheduleSky);
+    document.addEventListener('visibilitychange',scheduleSky);
+    window.addEventListener('hashchange',()=>{requested=false;syncVisibility();});
+    window.addEventListener('pagehide',()=>portal?.hide());
+    window.addEventListener('pageshow',()=>{if(!app.hidden)portal?.show();});
+    window.addEventListener('keydown',e=>{
+      if (app.hidden || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+      if (e.key==='Escape') {
+        e.preventDefault();
+        if (browse.classList.contains('open')) panel(null,menu);
+        else if (!find.hidden || !prefs.hidden) panel(null,find.hidden?settingsButton:searchButton);
+        else if (app.querySelector('.duet-results:not([hidden])')) app.querySelector('.duet-results button').click();
+        else native.click();
+      } else if (e.key==='/' && !root.activeElement?.matches('input,select,textarea')) {
+        e.preventDefault();panel(find);
+      }
+    });
+    $('#resume').lastChild.textContent=home?t(' Poster home',' Afişli ana sayfa'):t(' Poster profile',' Afişli profil');
+    $('#resume').onclick=()=>{requested=true;syncVisibility();};
+    const index=rows=>{for (const r of rows) source.set(r.url,r);};
+    return {page,prefs,index,reindex:rows=>{source.clear();index(rows);if (!find.hidden) suggestions();},refreshMotion};
+  }
+  function showPortal(ctx) {
+    requested=!nativeFirst;
+    attachGallery();ctx.refreshMotion();
+  }
+  function homeContent() {
+    const content=document.querySelector('#content');
+    if (!content || location.hash || location.search) return null;
+    const widgets=key=>[...content.querySelectorAll('.widget-container > .widget.'+key)];
+    const rows=(key,selector)=>{
+      const found=new Map();
+      for (const block of widgets(key)) for (const li of block.querySelectorAll(selector)) {
+        const a=li.querySelector('a[href*="/anime/"]');
+        const row=entry(a,'anime');
+        if (!row || found.has(row.id)) continue;
+        if (!row.images.length) row.images=picture(li.querySelector('img') || li.querySelector('[data-bg]'),'anime');
+        const raw=text(li.querySelector('.data'));
+        row.mal=Number(raw.match(/scored\s+(\d+(?:\.\d+)?)/i)?.[1])||0;
+        row.episodes=Number(raw.match(/(\d+)\s+eps?/i)?.[1])||0;
+        row.type=raw.match(/\b(TV Special|TV|ONA|Movie|Special|OVA|Music),/i)?.[1] || '';
+        if (key==='latest_episode_video') row.sub=text(li.querySelector('a[href*="/episode/"]')).replace(/^Episode /,t('Episode ','Bölüm '));
+        row.original=row.title;row.eng='';row.format=row.type;row.year=0;row.members=0;row.genres=[];row.rawGenres=[];
+        found.set(row.id,row);
+      }
+      return [...found.values()];
+    };
+    const seasonal=widgets('seasonal')[0];
+    const seasonTitle=text(seasonal?.querySelector('.widget-header h2')).match(/\b(Winter|Spring|Summer|Fall)\s+(\d{4})/i);
+    const names={Winter:'Kış',Spring:'İlkbahar',Summer:'Yaz',Fall:'Sonbahar'};
+    const season=seasonTitle?(tr?seasonTitle[2]+' '+names[seasonTitle[1]]:seasonTitle[0]):t('This season','Bu sezon');
+    const channels={
+      airing:{label:t('Top airing','Yayındaki en iyiler'),url:'/topanime.php?type=airing',rows:rows('airing_ranking','.ranking-unit')},
+      season:{label:season,url:'/anime/season',rows:rows('seasonal','li.btn-anime')},
+      upcoming:{label:t('Upcoming','Yakında'),url:'/topanime.php?type=upcoming',rows:rows('upcoming_ranking','.ranking-unit')},
+      popular:{label:t('Most popular','En popüler'),url:'/topanime.php?type=bypopularity',rows:rows('popular_ranking','.ranking-unit')},
+      episodes:{label:t('Latest episodes','Yeni bölümler'),url:'/watch/episode',rows:rows('latest_episode_video','li.btn-anime')}
+    };
+    const stories=[];
+    for (const key of ['news','featured']) for (const block of widgets(key)) {
+      for (const li of block.querySelectorAll('.news-unit')) {
+        const a=li.querySelector('.title a'),path=safePath(a);
+        if (!/^\/(?:news|featured)\/\d+(?:\/|$)/.test(path) || !text(a)) continue;
+        stories.push({url:path,title:text(a),images:picture(li.querySelector('img')),sub:key==='news'?t('News','Haber'):t('Feature','Yazı')});
+      }
+    }
+    if (!Object.values(channels).some(c=>c.rows.length) && !stories.length &&
+        !(content.querySelector('.widget-container') && document.querySelector('#topSearchText') && account())) return null;
+    return {channels,stories,content};
+  }
+  function stripControls(strip) {
+    const arrows=make('div','strip-controls');
+    const prev=action('',()=>move(-1)),next=action('',()=>move(1));
+    prev.innerHTML=icon('left');next.innerHTML=icon('right');
+    prev.setAttribute('aria-label',t('Previous','Önceki'));next.setAttribute('aria-label',t('Next','Sonraki'));
+    function move(dir) {
+      const card=strip.firstElementChild;
+      if (!card) return;
+      const step=(strip.children[1]?.offsetLeft-card.offsetLeft) || card.offsetWidth;
+      strip.scrollBy({left:dir*step*Math.max(1,Math.floor((strip.clientWidth+5)/step)),
+        behavior:motionEnabled('effects')?'smooth':'instant'});
+    }
+    function sync() {
+      prev.disabled=strip.scrollLeft<=1;
+      next.disabled=strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-1;
+      arrows.hidden=prev.disabled && next.disabled;
+    }
+    strip.addEventListener('scroll',sync,{passive:true});
+    new ResizeObserver(sync).observe(strip);
+    arrows.append(prev,next);requestAnimationFrame(sync);return arrows;
+  }
+  function channelRail(c,key) {
+    const section=make('section','home-rail');
+    section.dataset.section=key;
+    const head=make('div','section-head'),strip=make('div','home-strip');
+    head.append(make('h2','',c.label));
+    if (c.url) head.append(anchor(c.url,t('View all','Tümü'),'profile-all'));
+    head.append(stripControls(strip));
+    for (const [i,r] of c.rows.slice(0,32).entries()) {
+      const a=anchor(r.url,'','shelf-link'),face=make('div','cover-face');
+      if (r.images.length) face.append(poster(r));
+      else face.classList.add('missing');
+      if (['airing','upcoming','popular'].includes(key)) face.append(make('span','rank-number',String(i+1).padStart(2,'0')));
+      if (r.mal) face.append(make('small','rating-tag','★ '+r.mal.toFixed(2)));
+      if (r.watched && r.episodes) {
+        const bar=make('i','rail-progress');bar.style.width=Math.min(100,r.watched/r.episodes*100)+'%';face.append(bar);
+      }
+      a.title=r.title;
+      a.append(face,make('b','',r.title));if (r.sub) a.append(make('small','',r.sub));
+      strip.append(a);
+    }
+    section.append(head,strip);return section;
+  }
+  function spotlight(channels) {
+    const stage=make('section','spotlight'),info=make('div','spot-copy');
+    const sources=make('div','spot-sources'),title=make('h1','spot-title'),facts=make('p','spot-facts');
+    const gallery=make('div','spot-frames');
+    const line=make('div','spot-actions'),go=anchor('',t('View on MAL','MAL’da aç'),'warm');
+    const prev=action('',()=>step(-1)),next=action('',()=>step(1)),count=make('span','spot-index');
+    const shuffle=action('',()=>step(1+Math.floor(Math.random()*(current().length-1))),'spin-spot');
+    go.insertAdjacentHTML('beforeend',icon('out'));
+    prev.id='spot-prev';next.id='spot-next';
+    for (const [btn,key,label] of [[prev,'left',t('Previous pick','Önceki öneri')],[next,'right',t('Next pick','Sonraki öneri')],[shuffle,'random',t('Random pick','Rastgele seç')]]) {
+      btn.innerHTML=icon(key);btn.title=label;btn.setAttribute('aria-label',label);
+    }
+    const heart=action('',()=>toggleFavorite(current()[index]),'spot-heart');
+    heart.innerHTML=icon('heart');heart.id='spot-heart';
+    line.append(go,prev,count,next,shuffle,heart);
+    const readout=make('div','spot-readout');readout.setAttribute('aria-live','polite');readout.append(title,facts);
+    info.append(sources,readout,line);stage.append(gallery,info);
+    let key='',index=0,drag=null,locked=false;
+    const current=()=>channels[key]?.rows || [];
+    function select(k) {key=k;index=0;locked=true;draw();}
+    function step(dir) {
+      const size=current().length;if (size<2) return;
+      index=(index+dir+size)%size;locked=true;draw();
+    }
+    function draw() {
+      const rows=current(),r=rows[index];
+      if (!r) {stage.hidden=true;return;}
+      stage.hidden=false;
+      for (const b of sources.children) b.setAttribute('aria-pressed',String(b.dataset.source===key));
+      title.textContent=r.title;title.title=r.title;
+      title.classList.toggle('long-name',r.title.length>33);
+      const episodes=r.status===1 && (!r.episodes || r.watched<r.episodes)?
+        t('Next episode ','Sıradaki bölüm ')+(r.watched+1)+(r.episodes?' / '+r.episodes:''):
+        r.episodes?t(r.episodes+' episodes',r.episodes+' bölüm'):'';
+      facts.textContent=[r.mal?'★ '+r.mal.toFixed(2):'',r.type,episodes,r.year,...(r.genres||[]).slice(0,2)].filter(Boolean).join('   ·   ') || channels[key].label;
+      go.href=location.origin+r.url;markHeart(heart,r);
+      count.textContent=(index+1)+' / '+rows.length;
+      prev.hidden=next.hidden=shuffle.hidden=count.hidden=rows.length<=1;
+      // Keep decoded images across steps. Animate between measured positions
+      // so the same poster can cross from a side panel into the spotlight.
+      const moving=stage.isConnected && motionEnabled('effects');
+      const old=new Map([...gallery.children].map(el=>[el.dataset.work,{
+        art:el.firstElementChild,box:moving?el.getBoundingClientRect():null
+      }]));
+      const fragment=document.createDocumentFragment();
+      const isFan=app.dataset.layout==='reel';
+      // A single show in progress still has neighboring posters. Each
+      // neighbor switches to its own source without changing watch history.
+      const frames=rows.length<7?rows.map((row,i)=>({row,source:key,at:i})):null;
+      const need=isFan?7:3;
+      if (frames && frames.length<need) for (const source of ['planned','airing','season','upcoming','popular']) {
+        for (const [at,row] of (channels[source]?.rows || []).entries()) {
+          if (frames.length>=need) break;
+          if (!frames.some(f=>f.row.id===row.id)) frames.push({row,source,at});
+        }
+        if (frames.length>=need) break;
+      }
+      const len=frames?Math.min(frames.length,need):need;
+      const start=isFan?-Math.floor((len-1)/2):0;
+      for(let d=start;d<start+len;d++) {
+        const nth=(index+d+rows.length)%rows.length;
+        const {row:item,source,at}=frames?frames[(index+d+frames.length)%frames.length]:{row:rows[nth],source:key,at:nth};
+        const cover=d===0?anchor(item.url,'','blade lead'):action('',()=>{
+          key=source;index=at;locked=true;draw();
+        },'blade');
+        cover.setAttribute('aria-label',item.title);cover.title=item.title;cover.tabIndex=-1;
+        cover.style.setProperty('--i',d);cover.style.setProperty('--level',Math.abs(d));
+        cover.dataset.work=item.url;
+        const before=old.get(item.url);
+        const inner=before?.art || make('span','blade-art');
+        if (!before) {
+          if (item.images.length) inner.append(poster(item,d===0));
+          else inner.append(make('b','',item.title));
+        }
+        cover.append(inner);fragment.append(cover);
+      }
+      gallery.replaceChildren(fragment);
+      if (moving) {
+        const frameBoxes=[...gallery.children].map(c=>[c,c.getBoundingClientRect()]);
+        for (const [el,box] of frameBoxes) {
+          const from=old.get(el.dataset.work)?.box;
+          const dx=from?from.x+from.width/2-box.x-box.width/2:0;
+          const slide=from?.width && box.width && Math.abs(dx)<gallery.clientWidth*.74;
+          if (slide && Math.abs(dx)<1 && Math.abs(from.width-box.width)<1) continue;
+          const x=slide?dx:34, z=slide?Math.min(1.25,Math.max(.78,from.width/box.width)):.96;
+          el.animate([{translate:x+'px 0',scale:String(z),opacity:slide?1:.15},{translate:'0 0',scale:'1',opacity:1}],
+            {duration:slide?445:300,easing:'cubic-bezier(.19,.8,.25,1)'});
+        }
+        for (const active of readout.getAnimations()) active.cancel();
+        readout.animate([{opacity:.58,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:290,easing:'ease-out'});
+      }
+    }
+    function refresh() {
+      const modes=['watching','planned','airing','season','upcoming','popular','episodes','saved'].filter(k=>channels[k]?.rows.length);
+      if (!modes.includes(key) || !locked) key=modes[0] || '';
+      if (index>=current().length) index=0;
+      sources.replaceChildren();
+      for (const k of modes) {
+        const b=action(channels[k].label,()=>select(k));b.dataset.source=k;sources.append(b);
+      }
+      draw();
+    }
+    stage.addEventListener('keydown',e=>{
+      if (e.key==='ArrowLeft' || e.key==='ArrowRight') {e.preventDefault();step(e.key==='ArrowRight'?1:-1);}
+    });
+    gallery.onpointerdown=e=>{
+      if (!e.isPrimary || e.button || e.ctrlKey || e.metaKey) return;
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,block:false,started:e.timeStamp};
+    };
+    gallery.ondragstart=e=>e.preventDefault();
+    gallery.onpointermove=e=>{
+      if (!drag || e.pointerId!==drag.id) return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if (!drag.block && Math.abs(dy)>Math.abs(dx)+8) {drag=null;return;}
+      if (Math.abs(dx)<12 && !drag.block) return;
+      if (!drag.block) gallery.setPointerCapture(e.pointerId);
+      drag.block=true;
+      if (motionEnabled('effects')) gallery.style.setProperty('--pull',Math.max(-55,Math.min(55,dx*.25))+'px');
+    };
+    gallery.onpointerup=e=>{
+      if (drag?.id!==e.pointerId) return;
+      const dx=e.clientX-drag.x;
+      gallery.style.removeProperty('--pull');
+      if (drag.block && Math.abs(dx)>32) {
+        const distance=Math.abs(dx),speed=distance/Math.max(1,e.timeStamp-drag.started);
+        const width=gallery.querySelector('.lead')?.offsetWidth || 240;
+        const extra=app.dataset.layout==='reel' && speed>.8 && motionEnabled('effects')?1:0;
+        const steps=Math.max(1,Math.min(4,current().length-1,Math.max(1,Math.round(distance/width))+extra));
+        step(dx<0?steps:-steps);
+      }
+      drag=null;
+    };
+    gallery.onlostpointercapture=gallery.onpointercancel=()=>{drag=null;gallery.style.removeProperty('--pull');};
+    refresh();
+    return {stage,refresh,draw};
+  }
+  function tonight(watching,planned,rows) {
+    const panel=make('section','tonight');
+    const controls=make('div','night-controls'),buttons=make('div','profile-tabs');
+    const pick=make('div','night-pick');pick.setAttribute('aria-live','polite');
+    const reroll=action('',choose,'night-reroll');reroll.id='reroll';reroll.innerHTML=icon('random');
+    reroll.title=t('Another pick','Başka bir seçim');reroll.setAttribute('aria-label',reroll.title);
+    const ready=planned.filter(r=>r.airing!==3 && !seen(r));
+    const source=[
+      ['next',t('Continue','Devam et'),watching.filter(r=>!r.episodes || r.watched<r.episodes)],
+      ['finish',t('1–3 left','Son 1–3'),watching.filter(r=>r.episodes>r.watched && r.episodes-r.watched<=3)],
+      ['plan',t('From my plans','Planlarımdan'),ready],
+      ['film',t('Movie','Film'),ready.filter(r=>r.format==='Movie')],
+      ['short',t('Up to 13 eps','En çok 13 bölüm'),ready.filter(r=>r.format!=='Movie' && r.episodes && r.episodes<=13)]
+    ].filter(([, ,list])=>list.length);
+    if (!source.length) {panel.hidden=true;return panel;}
+    const tastes=new Map();
+    for (const r of rows) if (seen(r) && scoreOf(r)>=8) for (const genre of r.genres) tastes.set(genre,(tastes.get(genre)||0)+1);
+    const affinity=r=>r.genres.reduce((best,g)=>Math.max(best,tastes.get(g)||0),0);
+    let key,queue=[],previous;
+    function choose() {
+      const options=source.find(s=>s[0]===key)[2];
+      if (!queue.length) {
+        queue=options.map(r=>({r,w:Math.random()*(1+Math.log2(1+affinity(r))*.28)})).sort((a,b)=>b.w-a.w).map(x=>x.r);
+        if (queue[0]===previous && queue.length>1) queue.push(queue.shift());
+      }
+      const r=previous=queue.shift();
+      const link=anchor(r.url,'','night-link'),copy=make('span','');
+      const left=r.episodes-r.watched;
+      const genre=r.genres.find(g=>tastes.get(g)===affinity(r));
+      const hint=r.status===1?[t('Next · Episode ','Sıradaki · Bölüm ')+(r.watched+1),left>0?t(left+' left',left+' kaldı'):'']:
+        [r.type,r.episodes>1?t(r.episodes+' eps',r.episodes+' bölüm'):'',genre?t(genre+' · '+tastes.get(genre)+' rated 8+',genre+' · '+tastes.get(genre)+' yapıma 8+ verdin'):''];
+      copy.append(make('b','',r.title),make('small','',hint.filter(Boolean).join(' · ')));
+      link.append(poster(r),copy);
+      if (pick.firstElementChild) pick.firstElementChild.replaceWith(link);else pick.append(link,reroll);
+      reroll.hidden=options.length<2;
+      if (motionEnabled('effects')) link.animate([{opacity:.5,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],{duration:290});
+    }
+    function switchTo(chosen) {
+      key=chosen;queue=[];
+      for (const btn of buttons.children) btn.setAttribute('aria-pressed',String(btn.dataset.pick===key));
+      choose();
+    }
+    for (const [id,label] of source) {
+      const btn=action(label,()=>switchTo(id));btn.dataset.pick=id;buttons.append(btn);
+    }
+    controls.append(make('h2','',t('What to watch tonight','Bu akşam ne izlesem?')),buttons);
+    switchTo(watching.length===1 && ready.length?'plan':source[0][0]);panel.append(controls,pick);return panel;
+  }
+  function personalHome(reader,ctx,channels,spot,groups) {
+    const library=make('section','personal-block'),saved=make('section','local-shelf');
+    const pending=make('div','list-note');
+    if (reader) groups.set('library',library);
+    groups.set('saved',saved);
+    const layout=configurePortal(ctx,groups,spot);
+    let userTask=null,loaded=false,readingShelf=false;
+    function sync() {
+      ctx.reindex(Object.values(channels).flatMap(c=>c.rows));
+      spot.refresh();
+    }
+    function clear() {
+      userTask?.abort();userTask=null;loaded=false;
+      library.replaceChildren();delete channels.watching;delete channels.planned;sync();
+    }
+    async function load() {
+      if (!reader || loaded || userTask || app.hidden || setting('autoList')==='off') return;
+      const job=userTask=new AbortController();
+      pending.textContent=t('Reading your watchlist…','İzleme listen yükleniyor…');library.replaceChildren(pending);
+      try {
+        const list=await readPeer(reader,job.signal,true);
+        if (job!==userTask) return;
+        const rows=[...list.values()];
+        const watching=rows.filter(r=>r.status===1).sort(compare.recent),planned=rows.filter(r=>r.status===6).sort(compare.score);
+        for (const r of watching) r.sub=t('Episode ','Bölüm ')+r.watched+(r.episodes?' / '+r.episodes:'');
+        const base='/animelist/'+reader+'?status=';
+        channels.watching={label:t('Watching','İzleniyor'),url:base+'1',rows:watching};
+        channels.planned={label:t('Planned','Planlandı'),url:base+'6',rows:planned};
+        library.replaceChildren(tonight(watching,planned,rows));
+        if (watching.length>1) library.append(channelRail(channels.watching,'watching'));
+        else if (!watching.length && planned.length) library.append(channelRail(channels.planned,'planned'));
+        loaded=true;sync();
+      } catch {
+        if (job!==userTask) return;
+        pending.replaceChildren(make('span','',t('Your watchlist is unavailable.','İzleme listene ulaşılamıyor.')),
+          action(t('Retry','Yeniden dene'),load,'profile-all'));
+      } finally {if (job===userTask) userTask=null;}
+    }
+    function updateShelf() {
+      const rows=[...favorites.values()].sort(compare.saved);
+      saved.replaceChildren();
+      if (layout.hidden.has('saved')) delete channels.saved;
+      else {
+        channels.saved={label:t('Local favorites','Yerel favoriler'),rows};
+        saved.append(rows.length?channelRail(channels.saved,'saved'):make('p','list-note',t('Use the heart on a poster to save it here.','Buraya eklemek için afişteki kalbe dokun.')));
+      }
+      sync();
+    }
+    ctx.changed=()=>{updateShelf();};
+    return {
+      show(){
+        if (!readingShelf) {readingShelf=true;loadFavorites();}
+        load();
+      },
+      hide(){
+        if (!loaded) {userTask?.abort();userTask=null;}
+      },
+      clear,shelf:updateShelf
+    };
+  }
+  function homeCommunity(content,groups) {
+    const recs=make('section','home-rail'),pairs=make('div','rec-feed'),seenPairs=new Set();
+    for (const row of content.querySelectorAll('.widget-container > .widget.recommendations .borderClass tr')) {
+      const pair=[...row.querySelectorAll('td')].slice(0,2).map(td=>entry(td.querySelector('a[href*="/anime/"]'),'anime'));
+      if (pair.length!==2 || pair.some(r=>!r) || pair[0].id===pair[1].id) continue;
+      const key=pair.map(r=>r.id).sort().join('-');
+      if (seenPairs.has(key)) continue;
+      seenPairs.add(key);
+      const line=make('div','rec-row');
+      for (const [i,r] of pair.entries()) {
+        const a=compactCover(r,'rec-cover');
+        const copy=make('span','');
+        copy.append(make('small','',i?t('Try','Bunu dene'):t('If you liked','Bunu sevdiysen')),make('b','',r.title));
+        a.append(copy);line.append(a);
+      }
+      pairs.append(line);
+      if (pairs.childElementCount===6) break;
+    }
+    if (pairs.childElementCount) {
+      const head=make('div','section-head');
+      head.append(make('h2','',t('From fellow fans','Anime hayranlarından')),
+        anchor('/recommendations.php?s=recentrecs&t=anime',t('All recommendations','Tüm öneriler'),'profile-all'));
+      recs.append(head,pairs);groups.set('recs',recs);
+    }
+    const forum=make('section','home-rail'),topics=make('div','topic-list');
+    for (const a of content.querySelectorAll('.widget-container > .widget.anime_discussions .discussions_h3 a[href]')) {
+      const url=malURL(a),id=url?.searchParams.get('topicid');
+      if (!id || !/^\/forum\/?$/.test(url.pathname) || !/^\d+$/.test(id) || !text(a)) continue;
+      const jump=anchor('/forum/?topicid='+id,text(a),'topic-link');jump.insertAdjacentHTML('beforeend',icon('out'));topics.append(jump);
+    }
+    if (topics.childElementCount) {
+      const head=make('div','section-head');
+      head.append(make('h2','',t('Recent discussions','Son tartışmalar')),anchor('/forum/',t('Open forum','Foruma git'),'profile-all'));
+      forum.append(head,topics);groups.set('topics',forum);
+    }
+  }
+
+  function mountHome() {
+    const data=homeContent();
+    if (!data) return;
+    const reader=account(),ctx=openPortal(reader);
+    const {channels,stories}=data;
+    const spot=spotlight(channels);
+    const stage=spot.stage;
+    const groups=new Map();
+    for (const key of ['season','airing','upcoming','popular','episodes']) {
+      const c=channels[key];
+      if (c.rows.length) {groups.set(key,channelRail(c,key));ctx.index(c.rows);}
+    }
+    if (stories.length) {
+      const news=make('section','news-feed'),head=make('div','section-head'),list=make('div','story-list');
+      head.append(make('h2','',t('Anime & manga news','Anime ve manga haberleri')),anchor('/news',t('View all','Tümü'),'profile-all'));
+      for (const row of stories) {
+        const a=compactCover(row,'recent-link'),copy=make('span','');
+        copy.append(make('small','',row.sub),make('b','',row.title));a.append(copy);list.append(a);
+      }
+      news.append(list);const block=make('section','home-rail');block.append(head,news);block.dataset.section='news';groups.set('news',block);
+    }
+    homeCommunity(data.content,groups);
+    ctx.page.append(stage);
+    portal=personalHome(reader,ctx,channels,spot,groups);
+    showPortal(ctx);
+  }
+
+  function configurePortal(ctx,sections,spot=null) {
+    const {prefs,page}=ctx;
+    const hint=make('p','pref-alert');
+    hint.setAttribute('role','status');
+    const save=(key,value)=>{
+      if (!saveSetting(key,value)) hint.textContent=t('Changes only apply to this page.','Değişiklikler yalnızca bu sayfa için geçerli.');
+    };
+    const prefKey=home?'homeLayout':'profileLayout';
+    const saved=decode(setting(prefKey)) || {};
+    const sectionNames={
+      season:t('Season','Sezon'),airing:t('Top airing','Yayındaki en iyiler'),upcoming:t('Upcoming','Yakında'),
+      popular:t('Most popular','En popüler'),episodes:t('Latest episodes','Yeni bölümler'),news:t('News','Haberler'),
+      favorites:t('MAL favorites','MAL favorileri'),updates:t('Recent activity','Son etkinlikler'),social:t('About & community','Tanıtım ve topluluk'),
+      library:t('My watchlist','İzleme listem'),taste:t('Taste profile','Zevk profili'),topics:t('Discussions','Tartışmalar'),
+      recs:t('Recommendations','Öneriler'),saved:t('Local favorites','Yerel favoriler')
+    };
+    const allowed=home?['library','season','airing','upcoming','popular','episodes','recs','news','topics','saved']:['favorites','updates','taste','social'];
+    const hidden=new Set(Array.isArray(saved.hidden)?saved.hidden.filter(k=>allowed.includes(k)):['saved','topics']);
+    const order=[...new Set([...(Array.isArray(saved.order)?saved.order:[]),...allowed].filter(k=>allowed.includes(k)))];
+    const layouts={wide:t('Wide','Geniş'),compact:t('Compact','Yoğun'),reel:t('Reel','Makara')};
+    const sizes={small:t('Small','Küçük'),medium:t('Medium','Orta'),large:t('Large','Büyük')};
+    let mode=Object.hasOwn(layouts,saved.mode)?saved.mode:'wide';
+    let size=Object.hasOwn(sizes,saved.size)?saved.size:'medium';
+    const choices=(name,values,attr,onchange)=>{
+      const section=make('div','pref-row'),group=make('div','pref-choices');
+      for (const [key,title] of Object.entries(values)) {
+        const btn=action(title,()=>{onchange(key);apply();});btn.dataset[attr]=key;group.append(btn);
+      }
+      section.append(make('span','',name),group);prefs.append(section);return group;
+    };
+    const layoutBtns=home?choices(t('Showcase','Vitrin'),layouts,'layoutChoice',key=>mode=key):null;
+    const sizeBtns=choices(t('Poster size','Afiş boyutu'),sizes,'sizeChoice',key=>size=key);
+    function toggle(id,label,on,change) {
+      const control=make('label','pref-row'),check=make('input','');
+      check.type='checkbox';check.id=id;check.checked=on;check.onchange=()=>change(check.checked);
+      control.append(make('span','',label),check);prefs.append(control);return check;
+    }
+    const title=make('div','pref-row');
+    const list=make('div','order-list');
+    const reset=action(t('Reset layout','Düzeni sıfırla'),()=>{
+      order.splice(0,order.length,...allowed);hidden.clear();hidden.add('saved');hidden.add('topics');mode='wide';size='medium';
+      apply();scroller.scrollTop=0;
+    },'profile-all');
+    reset.id='reset-portal';
+    title.append(make('b','',t('Sections','Bölümler')),reset);
+    prefs.append(title,list);
+    function arrange() {
+      const valid=order.filter(k=>sections.has(k));
+      list.replaceChildren();
+      for (const [i,k] of valid.entries()) {
+        const row=make('div','order-line');row.dataset.place=k;
+        const label=make('label',''),check=make('input','');
+        check.type='checkbox';check.checked=!hidden.has(k);
+        check.onchange=()=>{
+          if (check.checked) hidden.delete(k);else hidden.add(k);
+          apply();list.querySelector('[data-place="'+k+'"] input')?.focus();
+        };
+        label.append(check,make('span','',sectionNames[k]));row.append(label);
+        for (const dir of [-1,1]) {
+          const other=valid[i+dir];
+          const move=action('',()=>{
+            if (!other) return;
+            const a=order.indexOf(k),b=order.indexOf(other);
+            [order[a],order[b]]=[order[b],order[a]];
+            apply();
+            const el=list.querySelector('[data-place="'+k+'"]');
+            (el.querySelector('[data-move="'+move.dataset.move+'"]:enabled') || el.querySelector('input')).focus();
+          });
+          move.disabled=!other;move.dataset.move=dir<0?'up':'down';
+          move.setAttribute('aria-label',sectionNames[k]+(dir<0?t(' · Move up',' · Yukarı taşı'):t(' · Move down',' · Aşağı taşı')));
+          move.innerHTML=icon(dir<0?'left':'right');row.append(move);
+        }
+        list.append(row);
+      }
+    }
+    function apply(persist=true) {
+      if (app.dataset.layout!==mode) {app.dataset.layout=mode;spot?.draw();}
+      app.dataset.covers=size;
+      for (const btn of layoutBtns?.children || []) btn.setAttribute('aria-pressed',String(btn.dataset.layoutChoice===mode));
+      for (const btn of sizeBtns.children) btn.setAttribute('aria-pressed',String(btn.dataset.sizeChoice===size));
+      for (const key of order) {
+        const el=sections.get(key);
+        if (!el) continue;
+        el.dataset.section=key;
+        el.classList.toggle('omitted',hidden.has(key));
+        page.append(el);
+      }
+      if (!home && $('.jump-details')) $('.jump-details').hidden=hidden.has('social');
+      if (persist) {
+        save(prefKey,JSON.stringify({order,hidden:[...hidden],mode,size}));
+        ctx.changed?.(hidden);
+      }
+      arrange();
+    }
+    apply(false);
+    prefs.append(make('h3','pref-sub',t('Experience','Deneyim')));
+    if (home) toggle('auto-home',t('Open poster home by default','Afişli ana sayfayla başla'),setting('autoHome')!=='off',
+      on=>save('autoHome',on?'on':'off'));
+    toggle('auto-compare',t('Compare profiles automatically','Profilleri otomatik karşılaştır'),setting('autoCompare')!=='off',on=>{
+      save('autoCompare',on?'on':'off');
+      if (profile && !ctx.self) {if (on) portal?.show();else portal?.clear?.();}
+    });
+    if (home || ctx.self) toggle('auto-list',t('Use my MAL watchlist','MAL izleme listemi kullan'),setting('autoList')!=='off',on=>{
+      save('autoList',on?'on':'off');
+      if (on) portal?.show();else portal?.clear?.();
+    });
+    for (const [name,label] of [['effects',t('Motion effects','Hareket efektleri')],['runes',t('Floating runes','Uçuşan rünler')]]) {
+      const box=toggle('portal-'+name,label,motionEnabled(name),on=>{
+        preferences[name]=on?(reduceMotion.matches?'allow':'on'):'off';
+        save(motionKeys[name].slice(4),preferences[name]);ctx.refreshMotion();
+      });
+      reduceMotion.addEventListener('change',()=>{box.checked=motionEnabled(name);});
+    }
+    const lang=make('label','pref-row'),select=make('select','');
+    for(const [key,label] of [['en','English'],['tr','Türkçe']]) {
+      const option=make('option','',label);option.value=key;option.selected=key===host.lang;select.append(option);
+    }
+    select.onchange=()=>{
+      try {localStorage.setItem(languageKey,select.value);location.reload();}
+      catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
+    };
+    lang.append(make('span','',t('Language','Dil')),select);
+    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 2.0.0'));
+    return {apply,hidden};
+  }
+
+  function tasteMap(blocks) {
+    const section=make('section','taste-map');
+    const heading=make('div','section-head');
+    const label=make('h2','',t('Anime taste','Anime zevki'));
+    const body=make('div','taste-content');
+    heading.append(label);section.append(heading,body);
+    let job=null,ready=false;
+    function prompt(error=false) {
+      const btn=action(error?t('Try again','Tekrar dene'):t('Explore genres and ratings','Türleri ve puanları keşfet'),load,'profile-all');
+      const message=error?t('The complete list isn’t available.','Listenin tamamına ulaşılamıyor.'):t('Based on watched anime.','İzlenen animelere göre.');
+      body.replaceChildren(make('span','',message),btn);
+    }
+    function hide() {
+      if (!job) return;
+      job.abort();job=null;
+      if (!ready) prompt();
+    }
+    async function load() {
+      if (job || ready || app.hidden) return;
+      const task=job=new AbortController();
+      body.replaceChildren(make('span','',t('Reading the anime list…','Anime listesi okunuyor…')));
+      try {
+        const rows=await readPeer(owner,task.signal,true);
+        if (task!==job) return;
+        if (blocks.total!=null && blocks.total!==rows.size) throw new Error('Incomplete list');
+        draw(rows);
+      } catch {
+        if (task===job) {job=null;prompt(true);}
+      }
+    }
+    function draw(rows) {
+      hide();ready=true;
+      const watched=[...rows.values()].filter(seen).sort(compare.personal);
+      const scored=watched.filter(scoreOf),genres=new Map(),scores=Array.from({length:10},()=>[]);
+      for (const r of watched) {
+        for (const genre of r.genres) {
+          if (!genres.has(genre)) genres.set(genre,[]);
+          genres.get(genre).push(r);
+        }
+        if (scoreOf(r)) scores[r.score-1].push(r);
+      }
+      const top=[...genres.entries()].sort((a,b)=>b[1].length-a[1].length || collator.compare(a[0],b[0])).slice(0,6);
+      const count=make('small','',fmt.format(watched.length)+t(' watched',' izlendi')+' · '+fmt.format(scored.length)+t(' rated',' puanlandı'));
+      heading.replaceChildren(label,count);
+      const tags=make('div','taste-tags'),chart=make('div','score-chart'),examples=make('div','taste-samples');
+      function inspect(btn,name,titles) {
+        const active=btn.getAttribute('aria-pressed')==='true';
+        for (const b of section.querySelectorAll('button[aria-pressed]')) b.setAttribute('aria-pressed','false');
+        examples.replaceChildren();
+        if (active) return;
+        btn.setAttribute('aria-pressed','true');
+        const head=make('div','section-head'),list=make('div','duet-list');
+        const close=action(t('Close','Kapat'),()=>{inspect(btn,name,titles);btn.focus();},'profile-all');
+        head.append(make('h3','',name+' · '+fmt.format(titles.length)),close);
+        const more=action(t('Show more','Daha fazla'),fill,'more-pairs');
+        let offset=0;
+        function fill() {
+          for (const r of titles.slice(offset,offset+9)) {
+            const a=anchor(r.url,'','duet-row'),copy=make('span','');
+            const info=[scoreOf(r)?'★ '+r.score+'/10':'',r.year,r.type].filter(Boolean);
+            copy.append(make('b','',r.title),make('small','',info.join(' · ')));
+            a.append(poster(r),copy);list.append(a);offset++;
+          }
+          more.hidden=offset>=titles.length;
+        }
+        examples.append(head,list,more);fill();
+      }
+      if (top.length) {
+        tags.append(make('h3','',t('Most watched genres','En çok izlenen türler')));
+        for (const [genre,list] of top) {
+          const key=action('',()=>inspect(key,genre,list),'genre-key');
+          key.setAttribute('aria-pressed','false');key.dataset.count=list.length;
+          key.style.setProperty('--amount',(100*list.length/top[0][1].length)+'%');
+          key.append(make('span','',genre),make('i',''),make('b','',fmt.format(list.length)));tags.append(key);
+        }
+      }
+      if (scored.length) {
+        chart.append(make('h3','',t('Score distribution','Puan dağılımı')));
+        const max=Math.max(...scores.map(v=>v.length));
+        for (const [i,list] of scores.entries()) {
+          const key=action('',()=>inspect(key,(i+1)+'/10',list),'rating-key');
+          key.setAttribute('aria-pressed','false');key.dataset.rating=i+1;
+          key.disabled=!list.length;
+          key.title=(i+1)+'/10 · '+fmt.format(list.length)+t(' titles',' yapım');
+          key.setAttribute('aria-label',key.title);
+          const col=make('i','');
+          col.style.height=(list.length?Math.max(2,112*list.length/max):1)+'px';
+          key.append(make('small','',list.length?fmt.format(list.length):''),col,make('b','',i+1));chart.append(key);
+        }
+      }
+      section.classList.add('analyzed');
+      body.replaceChildren();
+      if (top.length) body.append(tags);
+      if (scored.length) body.append(chart);
+      if (!body.childElementCount) body.append(make('p','',t('No genres or ratings for watched shows yet.','İzlenen yapımlarda henüz tür veya puan yok.')));
+      body.append(examples);
+    }
+    prompt();
+    return {section,draw,hide,clear(){hide();ready=false;section.classList.remove('analyzed');heading.replaceChildren(label);prompt();},
+      show(){if (setting('autoList')!=='off' && !section.classList.contains('omitted')) load();}};
+  }
+  function mountProfile() {
+    const blocks=profileBlocks(document,owner);
+    if (!blocks || location.hash || location.search) return;
+    const {left,right,available,groups}=blocks;
+    const listPath=kind=>'/'+kind+'list/'+owner;
+    const reader=account();
+    const ctx=openPortal(reader);
+    const page=ctx.page;
+    for (const group of groups) ctx.index(group.rows);
     const hero=make('section','profile-hero');
     const identity=make('div','identity');
     const portrait=make('div','portrait');
@@ -2762,7 +3827,7 @@
     const metrics=make('div','profile-figures'),statusBar=make('div','profile-bar'),menu=make('div','profile-status');
     const feed=make('section','recent'),tabs=make('div','profile-tabs');
     const sectionHead=make('div','section-head');
-    const media=available.filter(k=>right.querySelector('.stats.'+k));
+    const media=available.filter(k=>blocks.stats(k));
     const statusName={...labels,1:t('Watching','İzleniyor'),6:t('Planned','Planlandı')};
     const mediaName={anime:'Anime',manga:'Manga'};
     const localUpdate=value=>{
@@ -2778,7 +3843,7 @@
     };
     function showStatsFor(kind) {
       for (const btn of tabs.children) btn.setAttribute('aria-pressed',String(btn.dataset.media===kind));
-      const section=right.querySelector('.stats.'+kind);
+      const section=blocks.stats(kind);
       const figures=[...section.querySelectorAll('.stats-data li')].map(el=>text(el.lastElementChild));
       const scores=[...section.querySelectorAll('.stat-score > div')].map(el=>text(el).split(':').at(-1).trim());
       const manga=kind==='manga';
@@ -2808,7 +3873,7 @@
       title.append(make('h2','',manga?t('Latest manga updates','Son manga güncellemeleri'):t('Latest anime updates','Son anime güncellemeleri')),
         anchor('/history/'+owner+'/'+kind,t('History','Geçmiş'),'profile-all'));
       const updates=make('div','recent-items');
-      for (const el of right.querySelectorAll('.updates.'+kind+' .statistics-updates')) {
+      for (const el of right.querySelectorAll(':scope > .updates.'+kind+' .statistics-updates,:scope > #statistics .updates.'+kind+' .statistics-updates')) {
         const row=entry(el.querySelector('a.image'),kind);
         if (!row) continue;
         const a=anchor(row.url,'','recent-link'),copy=make('span','');
@@ -2827,14 +3892,14 @@
       dashboard.append(sectionHead,metrics,statusBar,menu);hero.append(dashboard);
       showStatsFor(media[0]);
     }
-    const groups=[];
-    for (const [key,kind,label] of [
-      ['anime','anime','Anime'],['manga','manga','Manga'],['character','character',t('Characters','Karakterler')],
-      ['person','people',t('People','Kişiler')],['company','anime/producer',t('Studios','Stüdyolar')]
-    ]) {
-      const rows=[...right.querySelectorAll('#'+key+'_favorites .fav-slide > li.btn-fav > a[href]')].map(a=>entry(a,kind)).filter(Boolean);
-      if (rows.length) groups.push({label,rows});
-    }
+    const taste=available.includes('anime')?tasteMap(blocks):null;
+    if (taste && reader.toLowerCase()!==owner.toLowerCase()) {
+      const slot=make('section','duet-panel');
+      slot.setAttribute('aria-label',t('Compare profiles','Profilleri karşılaştır'));
+      page.append(slot);
+      const duet=profileDuet(slot,blocks,reader,taste);
+      portal={show:duet.show,hide(){duet.hide();taste.hide();},clear(){duet.clear();taste.clear();}};
+    } else if (taste) {portal=taste;ctx.self=true;}
     if (groups.length) {
       const section=make('section','profile-collection'),heading=make('div','section-head');
       const strip=make('div','collection-strip'),choices=make('div','profile-tabs'),arrows=make('div','strip-controls');
@@ -2874,25 +3939,18 @@
       }
       showFavorites(groups[0]);
     }
-    page.append(feed);
-    const native=$('#profile-native');
-    $('#resume').lastChild.textContent=t(' Poster profile',' Afişli profil');
-    const revealProfile=()=>{requested=false;syncVisibility();};
-    native.onclick=revealProfile;
-    $('#resume').onclick=()=>{requested=true;syncVisibility();};
-    window.addEventListener('hashchange',revealProfile);
-    window.addEventListener('keydown',e=>{
-      if (!app.hidden && e.key==='Escape') {e.preventDefault();revealProfile();}
-    });
-    const motion=()=>{app.classList.toggle('still',!motionEnabled('effects'));scheduleSky();};
-    reduceMotion.addEventListener('change',motion);
-    window.addEventListener('resize',scheduleSky);
-    document.addEventListener('visibilitychange',scheduleSky);
-    requested=!nativeFirst;
-    attachGallery();motion();
+    const sections=new Map();
+    if (groups.length) sections.set('favorites',$('.profile-collection'));
+    if (media.length) sections.set('updates',feed);
+    if (taste) sections.set('taste',taste.section);
+    const social=community(blocks,bio,links);
+    if (social.childElementCount) sections.set('social',social);
+    configurePortal(ctx,sections);
+    showPortal(ctx);
   }
   try {
-    if (profile) mountProfile();
+    if (home) mountHome();
+    else if (profile) mountProfile();
     else { await loadOrders(); await start(); }
   } finally { uncover(); }
 
@@ -3209,6 +4267,132 @@
     .shedding .filigree path:first-child {stroke-dasharray:1;animation:etch .48s .14s ease-in reverse both}
     .shedding .rim {animation:shedEdges .56s linear both;animation-delay:0s!important}
     @keyframes shedEdges {from{mask-size:56% 56%}to{mask-size:0% 0%;opacity:.25}}
+    /* Two orbits mark the shared fraction. The label and counts remain readable without motion. */
+    .profile-view .profile-hero {padding:clamp(20px,2.2vw,42px) 0}
+    .profile-view .portrait {width:clamp(124px,11.5vw,204px)}
+    .profile-view h3 {margin:0;font-size:19px;letter-spacing:-.025em}
+    .profile-view p {margin:0}
+    .profile-view :is(input,select) {background:#16120f;color:#fff7f0;border:1px solid #fff3;border-radius:4px;padding:9px 11px;min-width:0;max-width:100%}
+    .profile-view input::placeholder {color:#c6bdb5}
+    .profile-view .warm {background:#ffa458;color:#221102;border-radius:4px;font-weight:650;min-height:40px;padding:8px 15px;gap:8px}
+    .profile-view .warm:hover {background:#ffcb90;color:#291000}
+    .duet-panel {padding:clamp(18px,1.65vw,34px) 0;position:relative;border-bottom:1px solid #f7d3b42b}
+    .pair-form,.duet-summary,.duet-core,.duet-actions,.pair-options,.shared-covers,.pair-button,.duet-row {display:flex;align-items:center}
+    .pair-form {gap:10px;flex-wrap:wrap}
+    .pair-tip {font-size:16px;font-weight:600;margin-right:auto}
+    .pair-form input {width:min(240px,100%);flex:0 1 auto}
+    .duet-summary {gap:3%;justify-content:space-between;align-items:stretch}
+    .duet-core {min-width:0;gap:clamp(19px,2.1vw,43px);flex:1;overflow-wrap:anywhere}
+    .taste-seal {position:relative;isolation:isolate;display:grid;place-content:center;text-align:center;width:clamp(127px,10.75vw,200px);flex:none;aspect-ratio:1;color:#ffe3ad;background:radial-gradient(closest-side,#9e52151a 40%,#f693312e 80%,transparent 100%)}
+    .taste-seal svg {position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#ffbd7729;transform:rotate(-90deg)}
+    .taste-seal circle:first-child {stroke-width:3}
+    .taste-seal .gauge {stroke:#ffb455;stroke-width:3;stroke-dasharray:var(--match) 100;stroke-linecap:butt}
+    .taste-seal circle:last-child {stroke:#ffce8b77;stroke-dasharray:1 4.02655;stroke-width:3}
+    .taste-seal:before,.taste-seal:after {content:"";position:absolute;inset:1%;border-radius:50%;border:1px solid #f6ac5260;mask-image:conic-gradient(#000 25%,transparent 25% 30%,#000 30% 44%,transparent 44% 60%,#000 60% 90%,transparent 90%)}
+    .taste-seal:after {inset:2%;border-color:#9be7ca;transform:rotate(-54deg);mask-image:conic-gradient(#000,transparent 22%)}
+    #app:not(.still) .taste-seal:before {animation:sealOrbit 22s linear infinite}
+    #app:not(.still) .taste-seal:after {animation:sealOrbit 14s linear infinite reverse}
+    #app:not(.still) .taste-seal .gauge {animation:tasteFill 1.1s var(--ease)}
+    @keyframes tasteFill {from{stroke-dasharray:0 100}}
+    @keyframes sealOrbit {to{transform:rotate(360deg)}}
+    .sync-value {font-size:clamp(32px,2.65vw,52px);line-height:1;letter-spacing:-.05em;font-weight:700}
+    .taste-seal small {margin-top:5px;font-size:clamp(11px,.85vw,15px);color:#ffce8e;font-weight:600}
+    .duet-info {min-width:0}
+    .duet-info h2 {line-height:1.12;overflow-wrap:anywhere}
+    .duet-info p {margin:7px 0 9px;color:#e5d6ca;font-size:14px}
+    .duet-actions {gap:4px 6px;flex-wrap:wrap;margin-left:-9px}
+    .pair-button {gap:7px;min-height:35px;border-radius:4px;padding:5px 9px;color:#ffe7d4;font-size:14px;font-weight:550}
+    .pair-button b {color:#ffbc7c;font-size:15px}
+    .pair-button:disabled {opacity:.7}
+    .pair-button[aria-expanded=true] {background:#f398401f;box-shadow:inset 0 -2px #ffb36f}
+    .pair-options {gap:7px;position:absolute;right:0;top:clamp(20px,1.8vw,35px)}
+    .pair-options button {font-size:12px;color:#e3c7ae;font-weight:500;min-height:29px}
+    .shared-favorites {flex:0 1 clamp(300px,28vw,470px);padding-left:2.5%;border-left:1px solid #ffffff1c;min-width:0}
+    .shared-favorites>span {display:block;padding-top:42px;font-size:14px;color:#dcc8b7}
+    .shared-favorites .pair-button {margin-left:-7px;font-size:15px;max-width:calc(100% - 90px)}
+    .shared-favorites>small {font-size:12px;color:#cab7a9;display:block;margin-top:5px}
+    .shared-covers {gap:8px;margin-top:4px}
+    .single-shared {min-width:0;flex:1;padding-left:5px;max-width:210px}
+    .single-shared b {display:-webkit-box;-webkit-line-clamp:3;overflow:hidden;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+    .single-shared small {color:#ffd39d}
+    .shared-covers .mini-cover {flex:none}
+    .mini-cover {display:block;position:relative;overflow:hidden;border-radius:3px;background:#2c211d;aspect-ratio:.706;width:calc((100% - 32px)/5);max-width:80px}
+    .mini-cover:hover {outline:1px solid #ffbf79}
+    .mini-cover.missing:after {content:attr(aria-label);padding:3px;display:block;font-size:11px;overflow-wrap:anywhere}
+    .duet-results {margin-top:22px}
+    .duet-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:10px 20px;margin-top:15px}
+    .duet-row {gap:13px;max-width:580px;border-top:1px solid #fff2;padding:10px 0;min-width:0}
+    .duet-row .art {position:static;width:54px;height:74px;flex:none;border-radius:3px}
+    .duet-row span {overflow-wrap:anywhere;min-width:0}
+    .duet-row b {letter-spacing:-.015em;line-height:1.3}
+    .duet-row:hover b {color:#ffbd7c}
+    .duet-row small {display:block;font-size:14px;color:#ffbf84;margin-top:5px}
+    .gap-number {margin-left:auto;font-size:20px;color:#facda5;flex:none}
+    .mint {color:#94e3c4}
+    .more-pairs {display:flex;margin:10px auto 0;color:#ffbc7c;padding:8px 15px}
+    @media(max-width:1100px) {
+      .duet-summary {flex-wrap:wrap;gap:16px}
+      .shared-favorites {flex-basis:100%;display:flex;gap:12px;align-items:center;border:none;padding:0}
+      .shared-favorites>span {padding:0}
+      .shared-favorites>small {margin-top:0}
+      .shared-covers {margin-top:0}
+      .mini-cover {width:46px}
+      .pair-options {position:static;justify-content:end}
+      .pair-options .profile-all {margin-left:0}
+      .duet-actions {margin-left:-7px}
+    }
+    @media(max-width:700px) {
+      .profile-view .portrait {width:clamp(78px,23vw,116px)}
+      .pair-tip {flex-basis:100%}
+      .pair-form input {flex:1;width:0}
+      .duet-summary {display:grid;gap:10px}
+      .duet-summary {grid-template-columns:auto minmax(0,1fr);gap:10px 14px}
+      .duet-core {display:contents}
+      .shared-favorites {grid-column:1/-1;grid-row:3}
+      .duet-actions {grid-row:4}
+      .duet-core>p {grid-column:1/-1}
+      .taste-seal {width:98px;grid-row:1/3}
+      .sync-value {font-size:25px}
+      .taste-seal small {font-size:10px}
+      .duet-info {display:contents}
+      .duet-info h2 {font-size:21px;align-self:end}
+      .duet-info p {margin:0;align-self:start;font-size:13px}
+      .duet-actions {grid-column:1/-1}
+      .duet-actions .pair-button {font-size:13px;min-height:32px;padding:4px 7px}
+      .shared-favorites {flex-wrap:wrap;gap:3px 10px}
+      .shared-favorites>small {font-size:11px}
+      .shared-covers {order:3;flex-basis:100%;margin-top:3px}
+      .shared-covers:empty {display:none}
+      .mini-cover {width:min(16.2vw,70px)}
+    }
+
+    .profile-name h1:has(+.member-since) {margin-bottom:7px}
+    .member-since {display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:#e8cdb7;margin:0 0 14px}
+    .member-since a,.native-jump,.expand-bio {color:#ffbd81}
+    .native-jump {margin-left:auto;font-size:14px}
+    .jump-details {color:#f4ceb0;font-weight:600;padding-inline:9px;border-radius:4px;min-height:38px}
+    .community {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,450px),1fr));gap:26px 4%;margin-top:32px;border-top:1px solid #f7d3b42b;padding-top:25px;outline:none}
+    .community:empty {display:none}
+    .community>div {min-width:0}
+    .community h2 {overflow-wrap:anywhere}
+    .community .about-copy {font-size:15px;line-height:1.65;margin:12px 0;color:#f1e7de;overflow-wrap:anywhere}
+    .creator-links,.friends-row,.badges-row {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:14px}
+    .creator-links>* {font-size:15px;border-radius:3px;padding:10px 13px;background:#ffffff0e;margin:0}
+    .creator-links b {color:#ffbf84;margin-left:15px}
+    .creator-links a:hover {background:#ffab4e21}
+    .friends-row {gap:17px}
+    .friend-link {min-width:0;max-width:110px;text-align:center}
+    .friend-link i {position:relative;display:grid;place-items:center;overflow:hidden;width:54px;height:54px;margin:auto;background:#ffffff16;border-radius:4px;color:#ffba80;font-weight:600;font-style:normal}
+    .friend-link span {display:block;font-size:13px;margin-top:5px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+    .friend-link:hover,.member-since a:hover {color:#ffb76f}
+    .badges-row .badge-art {width:62px;height:62px;object-fit:contain;position:static}
+    @media(max-width:600px){
+      .member-since {font-size:12px;margin-bottom:9px}
+      .jump-details {font-size:13px;padding:3px 6px}
+      .profile-name .profile-links {gap:4px}
+      .friends-row {gap:12px}
+    }
+
     .profile-view #sky {opacity:.52}
     .profile-view header {padding:16px var(--gutter);border-bottom:1px solid #ffffff19}
     .profile-head,.profile-page {max-width:1840px;margin:auto}
@@ -3300,7 +4484,7 @@
       .profile-tabs {gap:3px}
       .profile-tabs button {padding:0 8px;font-size:14px}
       .profile-status {justify-content:flex-start}
-      .collection-strip {padding:12px 0;width:calc(100% + var(--gutter));padding-right:var(--gutter)}
+      .collection-strip {padding:12px 0;width:100%}
       .profile-cover {width:41vw}
       .profile-cover>span {opacity:1;padding:7%;background:linear-gradient(transparent 52%,#0b0a09e8)}
       .profile-cover b {font-size:14px;-webkit-line-clamp:3}
@@ -3644,6 +4828,286 @@
       #related {padding-block:4px;margin-bottom:0}
       .seed img.art {display:none}
     }
+    .portal-brand {flex:none}
+    .profile-view header {padding-block:13px;z-index:8;background:#130e091e}
+    .profile-head {gap:clamp(12px,2.6vw,42px)}
+    .profile-head strong {white-space:nowrap;max-width:none}
+    .profile-head .portal-nav,.portal-tools,.portal-search,.quick-match {display:flex;align-items:center;gap:12px}
+    .profile-head .portal-nav {gap:clamp(12px,1.55vw,35px)}
+    .portal-nav a,.user-link,.portal-tools button {font-weight:600;color:#ebded4;font-size:14px}
+    .portal-nav a:hover,.user-link:hover,.portal-brand:hover {color:#ffba7f}
+    .portal-tools {margin-left:auto;gap:6px;min-width:0}
+    .portal-tools button,.user-link {padding:0 10px;border-radius:4px;height:37px}
+    .portal-tools button[aria-expanded="true"] {background:#ff9c4622;color:#ffc58d}
+    .user-link {max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:37px;color:#ffc48e}
+    #customize {gap:7px}
+    .mobile-profile,#portal-menu {display:none}
+    .portal-prefs .pref-version {color:#c1b5a9;display:block;margin-top:17px;font-size:12px}
+    .duet-panel .pair-button:not(:disabled) {background:#fff1}
+    .duet-panel .pair-button:not(:disabled):hover {background:#ffb87327}
+    .duet-panel .pair-button[aria-expanded=true] {background:#ffb87333}
+    .pair-options button {padding-inline:7px;background:#ffffff0b;border-radius:3px}
+    .duet-panel:has(.pair-options button:nth-child(2)) .pair-options {position:static;justify-content:flex-end;margin-top:10px}
+    .pair-options button.profile-all {margin-left:0}
+    .duet-panel .shared-favorites .pair-button {margin-left:0;max-width:calc(100% - 98px)}
+    .portal-search,.portal-prefs {position:absolute;z-index:9;right:max(var(--gutter),calc(50% - 920px));top:calc(100% + 1px);gap:8px;padding:17px;background:#1d1814;box-shadow:0 24px 60px #05030285;border:1px solid #fff2;border-radius:5px;max-height:calc(100dvh - 95px);overflow:auto;overscroll-behavior:contain}
+    .portal-prefs {width:min(385px,calc(100vw - 24px))}
+    .portal-prefs .section-head {justify-content:space-between}
+    .portal-prefs h2 {margin:0;font-size:21px;letter-spacing:-.025em}
+    .portal-search {width:min(620px,calc(100vw - 24px));display:grid;grid-template-columns:auto minmax(80px,1fr) auto}
+    .portal-search>* {min-height:41px}
+    .instant-results {grid-column:1/-1}
+    .instant-results:empty {display:none}
+    .quick-match {padding:7px 0;border-top:1px solid #fff1;font-weight:600;overflow-wrap:anywhere}
+    .quick-match:hover {color:#ffbf81}
+    .quick-match .art {position:static;width:34px;height:48px;border-radius:2px}
+    .home-view .profile-page {padding-bottom:90px}
+    .home-rail {margin-top:clamp(22px,2vw,40px);min-width:0}
+    .home-rail .section-head h2 {overflow-wrap:anywhere}
+    .home-strip {display:flex;gap:clamp(12px,1.36vw,26px);padding:19px 0 11px;overflow:auto;scrollbar-color:#ca987755 transparent;scrollbar-width:thin;scroll-snap-type:x proximity}
+    .shelf-link {display:block;flex:0 0 var(--cover-size,clamp(156px,12vw,248px));min-width:0;scroll-snap-align:start;outline-offset:-2px}
+    .cover-face {display:block;aspect-ratio: .704;overflow:hidden;position:relative;border-radius:4px;isolation:isolate;background:#261d17}
+    .cover-face:after {content:"";position:absolute;inset:0;border-radius:inherit;border:1px solid #ffeddb26;pointer-events:none}
+    .cover-face.missing {background:repeating-linear-gradient(135deg,#38291e,#38291e 16px,#2c2118 16px,#2c2118 23px)}
+    .shelf-link b {font-size:clamp(14px,1.04vw,19px);letter-spacing:-.015em;line-height:1.32;font-weight:620;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin-top:10px}
+    .shelf-link>small {color:#faca9f}
+    .shelf-link:is(:hover,:focus-visible) {color:#ffc083}
+    .shelf-link:is(:hover,:focus-visible) .cover-face:after {border-color:#ffb36c}
+    .rank-number {position:absolute;left:0;bottom:0;right:0;line-height:1;padding:22% 6% 4%;font-weight:740;letter-spacing:-.06em;font-size:clamp(31px,3.6vw,64px);color:#fff6eb;text-shadow:0 3px 16px #1a0d0790;background:linear-gradient(transparent,#160c0361 40%,#110d09de)}
+    .rating-tag {position:absolute;right:7px;top:7px;padding:3px 7px;border-radius:3px;font-weight:660;font-size:13px;background:#130f0ef0;color:#ffdb91}
+    .rail-progress {position:absolute;bottom:0;height:4px;background:#ffa04e}
+    .story-list {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:16px 30px;margin:18px 0 8px}
+    .story-list a {padding-top:12px;border-top:1px solid #ffffff1f}
+    .story-list small {margin:0 0 4px}
+    .story-list b {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+    .story-list .art {object-fit:cover}
+    .spotlight {position:relative;isolation:isolate;display:flex;align-items:center;border-bottom:1px solid #ffe3cb25;min-height:clamp(320px,26.5vw,510px);overflow:hidden}
+    .spot-copy {padding:clamp(24px,2.2vw,44px) 0;position:relative;width:43%;pointer-events:none}
+    .spot-copy>* {pointer-events:auto}
+    .spot-sources,.spot-actions,.spot-actions .warm {display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+    .spot-sources button {font-size:clamp(13px,1vw,17px);min-height:33px;font-weight:575;letter-spacing:-.01em;color:#ebdacb;border-radius:4px;padding:4px 9px}
+    .spot-sources button[aria-pressed="true"] {background:#ffac5a20;color:#ffc78b;box-shadow:inset 0 -2px #ffa347}
+    .spot-title {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-weight:700;font-size:clamp(39px,3.92vw,84px);margin:clamp(16px,1.5vw,32px) 0 12px;line-height:1.065;letter-spacing:-.05em;text-wrap:balance;overflow-wrap:anywhere}
+    .spot-title.long-name {font-size:clamp(29px,2.9vw,60px)}
+    .spot-facts {font-size:clamp(14px,1.12vw,21px);color:#f3d9c3;line-height:1.6;overflow-wrap:anywhere}
+    .spot-actions {margin-top:clamp(18px,1.8vw,37px);gap:7px}
+    .spot-actions a.warm {padding:11px 21px;margin-right:10px;gap:10px}
+    .spot-actions .warm svg {width:17px}
+    .spot-actions button {width:38px;height:40px;border:1px solid #ffdab52b;background:#15100a50;border-radius:4px}
+    .spot-actions .spin-spot {margin-left:6px;border:none;color:#ffb972}
+    .spot-index {font-size:13px;font-variant-numeric:tabular-nums;min-width:41px;text-align:center;color:#f2d8c5}
+    .spot-frames {overflow:clip;cursor:grab;position:absolute;inset:0 0 0 39%;isolation:isolate;display:flex;align-items:stretch;justify-content:center;gap:clamp(9px,.9vw,24px);user-select:none;touch-action:pan-y;mask-image:linear-gradient(90deg,transparent,#000 14%,#000 96%,transparent);translate:var(--pull,0) 0}
+    .spot-frames:active,.spot-frames:active .blade {cursor:grabbing}
+    .blade {border-radius:0;width:33%;display:block;position:relative;overflow:hidden;transform:skew(-11deg);transform-origin:center;background:#281a12;touch-action:pan-y}
+    .blade-art {position:absolute;inset:0 -19%;display:grid;place-items:center;transform:skew(11deg);pointer-events:none}
+    .blade-art .art {object-position:center 34%}
+    .blade:before {content:"";position:absolute;inset:0;z-index:1;border-left:1px solid #ffca906b;pointer-events:none}
+    .blade:after {content:"";position:absolute;inset:0;z-index:2;background:#110b08;opacity:min(.62,calc(.36 * var(--level)));pointer-events:none}
+    .blade.lead {width:37%}
+    .blade:hover:after {opacity:0}
+    .home-view:not(.still) :is(.blade:after,.cover-face .art,.blade-art .art,.mini-cover .art) {transition:opacity .36s,transform .66s var(--ease)}
+    .home-view:not(.still) :is(.blade:hover .art,.shelf-link:is(:hover,:focus-visible) .art) {transform:scale(1.055)}
+    .profile-view:not(.still) .cover-face:before,.profile-view:not(.still) .profile-cover:before {content:"";position:absolute;z-index:1;inset:0;pointer-events:none;transform:translateX(-140%) skew(-18deg);background:linear-gradient(90deg,transparent 20%,#fff5de30,transparent 75%)}
+    .profile-view:not(.still) :is(.shelf-link,.profile-cover):is(:hover,:focus-visible) .cover-face:before,
+    .profile-view:not(.still) .profile-cover:is(:hover,:focus-visible):before {transform:translateX(140%) skew(-18deg);transition:transform .87s var(--ease)}
+    @media(min-width:2100px){.shelf-link {flex-basis:var(--cover-size,238px)}}
+    @media(max-width:1100px) {
+      #customize span {display:none}
+        .profile-head .portal-nav {gap:12px}
+      .portal-tools {gap:3px}
+      .user-link {max-width:135px}
+      .portal-tools button,.user-link {padding-inline:7px}
+    }
+    @media(max-width:940px) {
+      .profile-head .portal-nav {display:none}
+      #portal-menu {display:flex;width:36px;height:38px;border-radius:4px}
+      #portal-menu[aria-expanded=true] {background:#ff9f4024;color:#ffc282}
+      .portal-nav .mobile-profile {display:block}
+      .profile-head .portal-nav.open {display:flex;align-items:stretch;flex-direction:column;gap:1px;padding:6px;min-width:195px;max-width:90vw;position:absolute;top:100%;left:var(--gutter);border-radius:5px;border:1px solid #fff2;background:#211a15;box-shadow:0 15px 35px #0008}
+      .portal-nav.open a {padding:12px 15px;overflow-wrap:anywhere}
+      .portal-nav.open a:hover {background:#fff1}
+    }
+    @media(max-width:830px) {
+      .profile-head .portal-nav {display:none}
+      .portal-brand span {display:none}
+      .spot-copy {width:49%}
+      .spot-frames {left:48%}
+      .spot-frames .blade {width:50%}
+      .spot-frames .blade:nth-child(3) {display:none}
+      .spot-title {font-size:35px}
+      .spot-actions {gap:4px}
+      .spot-actions a.warm {padding:8px 12px;margin-right:2px}
+      .spot-actions button {width:34px}
+    }
+    @media(max-width:690px) {
+      .spotlight {display:grid;grid-template-columns:100%}
+      .spot-frames {position:relative;inset:auto;width:100%;height:clamp(144px,42vw,270px);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 97%,transparent)}
+      .spot-frames .blade {width:31%}
+      .spot-frames .blade.lead {width:39%}
+      .spot-frames .blade:nth-child(3) {display:block}
+      .spot-copy {padding:12px 0 17px;width:100%}
+      .spot-sources {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 6px}
+      .spot-sources:has(button:nth-child(5)) {grid-template-columns:repeat(3,minmax(0,1fr))}
+      .spot-sources button {line-height:1.16;overflow-wrap:anywhere;background:#ffffff08}
+      .duet-panel .shared-favorites .pair-button {max-width:100%}
+      .spot-sources button {padding-inline:7px}
+      .spot-title,.spot-title.long-name {font-size:clamp(24px,5.9vw,34px);margin:11px 0 6px}
+      .spot-actions {margin-top:13px;gap:6px}
+      .spot-actions a.warm {font-size:14px;padding:8px 10px}
+      .spot-actions .spin-spot {margin-left:0}
+      .spot-index {min-width:26px}
+      .shelf-link {flex-basis:var(--cover-size,clamp(114px,36vw,178px))}
+      .profile-view header {padding-block:9px}
+      .profile-view .profile-head {gap:7px}
+      .portal-prefs,.portal-search {right:12px}
+      .portal-search {grid-template-columns:1fr auto}
+      .portal-search input {grid-row:1;grid-column:1/-1}
+      .portal-tools .user-link {font-size:13px;padding-inline:5px}
+      .spot-sources:has(button:nth-child(5)) button {padding-inline:4px}
+      .duet-actions {margin:0;gap:4px}
+      .duet-panel .duet-actions button {min-height:37px}
+      .profile-name .jump-details {display:none}
+    }
+    @media(max-width:460px) {
+      .portal-tools .user-link {display:none}
+    }
+    @media(max-width:400px) {
+      #profile-native {font-size:12px;padding:0 6px}
+      #profile-native svg {display:none}
+      .portal-tools button {padding-inline:5px}
+      .spot-actions a.warm svg {display:none}
+      .spot-actions button {width:31px}
+      .spot-actions {gap:3px}
+      .spot-actions a.warm {padding-inline:9px}
+      .spot-index {font-size:12px}
+    }
+
+    .profile-page>.omitted {display:none!important}
+    .portal-prefs {scrollbar-width:thin;scrollbar-color:#cf945c50 transparent}
+    .pref-row,.pref-choices,.order-line,.order-line label {display:flex;align-items:center;gap:7px}
+    .pref-row {justify-content:space-between;flex-wrap:wrap;font-size:14px;margin-top:12px}
+    .pref-row span {font-weight:550}
+    .pref-alert:not(:empty) {color:#ffd09d;padding-top:13px}
+    .pref-choices {gap:2px}
+    .pref-choices button {font-size:13px;padding:6px 9px;min-height:34px;border-radius:4px;background:#ffffff09}
+    .pref-choices button[aria-pressed=true] {color:#ffbe80;background:#ff9e501f}
+    .portal-prefs input[type=checkbox] {accent-color:#ffa14f;height:17px;width:17px;margin:0;cursor:pointer}
+    .order-list {margin-top:6px}
+    .order-line {border-bottom:1px solid #fff1;font-size:14px;gap:3px}
+    .order-line label {flex:1;min-height:37px;cursor:pointer}
+    .order-line button,#prefs-close {width:37px;height:36px;border-radius:3px}
+    .order-line button {background:#fff1;margin:3px 1px}
+    .order-line label {min-height:42px}
+    .order-line svg {width:20px;height:20px;transform:rotate(90deg)}
+    .order-line button:disabled {opacity:.25}
+    .portal-prefs .pref-sub {font-size:16px;margin-top:14px}
+    .portal-prefs select {padding:6px 10px}
+    [data-covers="small"] {--cover-size:clamp(122px,9.5vw,191px)}
+    [data-covers="large"] {--cover-size:clamp(194px,16.8vw,325px)}
+    .profile-view[data-covers="small"] .profile-cover {width:var(--cover-size)}
+    .profile-view[data-covers="large"] .profile-cover {width:var(--cover-size)}
+    .home-view[data-layout="compact"] .spotlight {min-height:250px}
+    .home-view[data-layout="compact"] .spot-title {font-size:clamp(25px,2.6vw,46px)}
+    .home-view[data-layout="compact"] .spot-copy {width:55%}
+    .home-view[data-layout="compact"] .spot-frames {left:59%}
+    .home-view[data-layout="compact"] .home-rail {margin-top:24px}
+    .home-view[data-layout="compact"] .home-strip {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr));gap:13px 20px;max-height:395px;padding-top:12px;overflow-y:auto;scroll-snap-type:none}
+    .home-view[data-layout="compact"] .shelf-link {display:flex;align-items:center;gap:12px;border-top:1px solid #ffffff14;padding-top:9px}
+    .home-view[data-layout="compact"] .shelf-link b {margin:0}
+    .home-view[data-layout="compact"] .cover-face {width:62px;flex:none}
+    .home-view[data-layout="compact"] .rating-tag {display:none}
+    .home-view[data-layout="compact"] .rank-number {font-size:23px}
+    .home-view[data-layout="compact"] .shelf-link>small {margin-left:auto;font-size:13px}
+    .home-view[data-layout="reel"] .spotlight {display:flex;flex-direction:column;justify-content:center;text-align:center;overflow:visible}
+    .home-view[data-layout="reel"] .spot-frames {position:relative;inset:auto;height:clamp(260px,25vw,476px);width:100%;mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+    .home-view[data-layout="reel"] .spot-copy {width:100%;padding:0 0 22px}
+    .home-view[data-layout="reel"] :is(.spot-sources,.spot-actions) {justify-content:center}
+    .home-view[data-layout="reel"] .spot-title {font-size:clamp(26px,2.6vw,48px);margin:10px 0}
+    .home-view[data-layout="reel"] .spot-actions {margin-top:13px}
+    .home-view[data-layout="reel"] .blade {display:block;position:absolute;width:auto;height:83%;aspect-ratio:.704;top:8%;z-index:calc(6 - var(--level));border-radius:5px;box-shadow:0 13px 32px #0c0808a8;transform:translateX(calc(var(--i)*92%)) translateY(calc(var(--level)*1.4%)) rotate(calc(var(--i)*3deg)) scale(calc(1 - var(--level)*.078))}
+    .home-view[data-layout="reel"] .blade:after {opacity:calc(var(--level)*.15)}
+    .home-view[data-layout="reel"] .blade:hover:after {opacity:0}
+    .home-view[data-layout="reel"] .blade-art {transform:none;inset:0}
+    .home-view[data-layout="reel"] .lead:before {border:1px solid #ffcd88a6;border-radius:5px}
+    @media(max-width:690px){
+      [data-covers="small"] {--cover-size:clamp(96px,29vw,140px)}
+      [data-covers="large"] {--cover-size:clamp(136px,46vw,220px)}
+      .home-view[data-layout="compact"] .spot-copy {width:100%}
+      .home-view[data-layout="compact"] .spot-frames {display:none}
+      .home-view[data-layout="compact"] .spotlight {min-height:0}
+      .home-view[data-layout="reel"] .spot-frames {height:clamp(195px,55vw,290px)}
+      .portal-prefs {font-size:13px}
+    }
+
+    .home-view .spot-heart[aria-pressed=true] svg {fill:#ffa458;color:#ffa458}
+    .spot-actions button:disabled {opacity:.38}
+    .tonight,.night-pick,.night-link,.list-note {display:flex;align-items:center;gap:18px}
+    .tonight {padding:19px 0;border-bottom:1px solid #ffe3cb26;justify-content:space-between}
+    .night-controls h2 {font-size:clamp(21px,1.8vw,32px)}
+    .night-controls .profile-tabs {display:flex;align-items:center;margin-top:10px;gap:3px}
+    .night-controls .profile-tabs button {font-size:14px;padding:0 10px}
+    .night-pick {justify-content:space-between;flex:0 1 44%;min-width:0;border-left:1px solid #fff2;padding-left:3%}
+    .night-link {flex:1;min-width:0;gap:15px}
+    .night-link .art {position:static;flex:none;width:63px;height:88px;border-radius:3px}
+    .night-link span {display:block;overflow-wrap:anywhere}
+    .night-link b {font-size:clamp(16px,1.2vw,22px);line-height:1.25;letter-spacing:-.02em;display:-webkit-box;-webkit-line-clamp:2;overflow:hidden;-webkit-box-orient:vertical}
+    .night-link:hover b,.night-link small {color:#ffc692}
+    .night-link small {display:block;font-size:14px;margin-top:6px}
+    .night-reroll {color:#ffbf7d;width:44px;height:44px;border:1px solid #ffc88e45;border-radius:4px}
+    .list-note,.local-shelf .list-note {padding:18px 0;color:#dbcbbe}
+    .home-view .spot-index {font-size:13px}
+    @media(max-width:880px) {
+      .tonight {align-items:start;flex-direction:column}
+      .night-pick {width:100%;padding-left:0;border:none}
+    }
+    @media(max-width:400px) {
+      .spot-actions button {width:30px}
+      .spot-actions .spot-index {font-size:11px}
+      .spot-actions .spin-spot {margin:0}
+    }
+
+    .taste-map {border-top:1px solid #fff2;margin-top:28px;padding-top:24px}
+    .taste-map>.section-head {align-items:baseline}
+    .taste-map>.section-head small {color:#d8c7b7;font-size:14px}
+    .taste-content {display:flex;gap:15px;justify-content:space-between;align-items:center;flex-wrap:wrap;color:#dfd3c8;margin-top:10px}
+    .analyzed .taste-content {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:0 6%;align-items:start;color:#fff}
+    .taste-map h3 {font-size:16px;margin:9px 0 7px;color:#f3e4d6;font-weight:600}
+    .genre-key {display:grid;grid-template-columns:minmax(76px,29%) 1fr minmax(33px,12%);align-items:center;width:100%;font-size:14px;gap:12px;padding:4px 6px;text-align:left;min-height:30px;border-radius:3px}
+    .genre-key span {overflow-wrap:anywhere}
+    .genre-key i {height:5px;background:#fff1;position:relative;border-radius:2px}
+    .genre-key i:after {content:"";display:block;width:var(--amount);height:100%;background:#f6a65e;border-radius:inherit}
+    .genre-key b {text-align:right;font-weight:600;color:#ffe0b9}
+    .score-chart {display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:3px}
+    .score-chart h3,.taste-samples {grid-column:1/-1}
+    .rating-key {height:181px;display:flex;flex-direction:column;gap:5px;justify-content:end;font-size:14px;min-width:0;border-radius:4px;padding-bottom:5px}
+    .rating-key i {display:block;width:70%;max-width:33px;background:#8bdabe;border-radius:2px 2px 0 0;transform-origin:bottom}
+    .rating-key small {color:#b1f1da;font-variant-numeric:tabular-nums}
+    .rating-key b {font-weight:600}
+    .taste-map button[aria-pressed=true] {background:#fff2;box-shadow:0 0 0 1px #ffb675}
+    .taste-samples:not(:empty) {margin-top:20px}
+    @media(max-width:520px) {
+      .score-chart {gap:1px}
+      .rating-key small {font-size:10px}
+      .taste-map .section-head {gap:5px 16px}
+    }
+
+    .rec-feed,.topic-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,414px),1fr));gap:10px 28px;margin-top:16px}
+    .rec-row {display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:12px 0;border-top:1px solid #fff2;align-items:center}
+    .rec-cover {display:flex;gap:11px;align-items:center;min-width:0}
+    .rec-cover .art {position:static;width:62px;height:88px;flex:none;border-radius:4px}
+    .rec-cover span {min-width:0;overflow-wrap:anywhere}
+    .rec-cover small {display:block;color:#d9bc9f;margin-bottom:4px}
+    .rec-cover b {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;line-height:1.25}
+    .rec-cover:last-child small {color:#9ae2c8}
+    .topic-link {display:flex;gap:14px;justify-content:space-between;align-items:center;border-top:1px solid #ffffff21;padding:12px 0;font-size:16px;font-weight:540;overflow-wrap:anywhere}
+    .topic-link svg {width:16px;height:16px;color:#ffc08d}
+    .rec-cover:hover,.topic-link:hover {color:#ffcb95}
+    @media(max-width:540px) {
+      .rec-cover {display:grid;align-content:start}
+      .rec-cover .art {height:98px;width:70px}
+      .rec-row {align-items:start}
+    }
+
     @media(prefers-reduced-motion:reduce) {
       .slide,.art,.tools button,.tab,.info,.frame:before,.go {transition:none!important}
       .still .active .frame {transform:none}

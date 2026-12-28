@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "MAL Poster Gallery",
   "homepage_url": "https://github.com/Dogup/MAL-Poster-Gallery",
-  "description": "Explore MyAnimeList profiles and poster galleries, compare anime lists and save favorites locally.",
-  "version": "1.9.0",
+  "description": "Customize MyAnimeList home, compare profiles and browse anime lists as poster galleries.",
+  "version": "2.0.0",
   "browser_specific_settings": {
     "gecko": {
       "id": "anime-sahne@mal-gallery.local",
@@ -17,6 +17,8 @@
   "content_scripts": [
     {
       "matches": [
+        "https://myanimelist.net/",
+        "https://www.myanimelist.net/",
         "https://myanimelist.net/animelist/*",
         "https://www.myanimelist.net/animelist/*",
         "https://myanimelist.net/profile/*",
