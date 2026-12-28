@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.0.0
+// @version      3.1.0
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -11,11 +11,98 @@
 // @match        https://www.myanimelist.net/*
 // @run-at       document-start
 // @noframes
-// @grant        none
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @inject-into  content
 // ==/UserScript==
 
 (async () => {
   'use strict';
+  // Supabase publishable client identifier only. All privileges stay in PostgreSQL.
+  const workshopAPI='https://fyjoiurzfkkxnmkfihge.supabase.co';
+  const publicClient='sb_publishable_tw_p_HsXy6u1bJJiaRlIww_uxEFurTJ';
+  const callbackPage='https://myanimelist.net/?mpg=workshop';
+  function createCommunityClient() {
+    const ext=typeof browser!=='undefined'&&browser.runtime?.id?browser:globalThis.chrome;
+    const vault=ext?.runtime?.id?ext.storage?.local:null;
+    const get=async k=>vault?(await vault.get(k))[k]:typeof GM_getValue==='function'?GM_getValue(k):null;
+    const put=async(k,v)=>{
+      if(vault) return vault.set({[k]:v});
+      if(typeof GM_setValue==='function') return GM_setValue(k,v);
+      throw Error('Private storage unavailable');
+    };
+    const authKey='mpg.community31',proofKey='mpg.proof31';
+    const session=()=>get(authKey);
+    async function request(route,data,token,signal) {
+      const response=await fetch(workshopAPI+route,{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',
+        headers:{'Content-Type':'application/json',apikey:publicClient,...(token?{Authorization:'Bearer '+token}:{})},
+        body:JSON.stringify(data),signal:signal||AbortSignal.timeout(15000)});
+      const value=await response.json().catch(()=>null);
+      if(!response.ok) {
+        const error=Error(value?.code==='P0001'?value.message:value?.code==='23505'?'Already submitted or name taken.':
+          response.status===401?'Sign in again.':'Workshop request failed. Try again.');
+        error.status=response.status;throw error;
+      }
+      return value;
+    }
+    let renewing;
+    async function refresh(s) {
+      const fresh=await request('/auth/v1/token?grant_type=refresh_token',{refresh_token:s.refresh});
+      const current=await session();
+      if(current?.refresh!==s.refresh) return current;
+      return save(fresh);
+    }
+    async function save(data) {
+      if(!data?.access_token||!data.refresh_token||!data.user?.id) throw Error('Invalid sign-in');
+      const s={token:data.access_token,refresh:data.refresh_token,until:Date.now()+data.expires_in*1000,id:data.user.id};
+      await put(authKey,s);return s;
+    }
+    async function rpc(op,payload,signal,expected) {
+      let s=await session();
+      if(s&&s.until<Date.now()+60000) {
+        renewing ||= refresh(s).finally(()=>{renewing=null;});
+        s=await renewing;
+      }
+      if(s?.id!==expected) throw Error('Account changed');
+      const result=await request('/rest/v1/rpc/mpg_workshop',{op,payload},s?.token,signal);
+      if((await session())?.id!==expected) throw Error('Account changed');
+      return result;
+    }
+    function base64url(bytes) {return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');}
+    async function signIn() {
+      const win=window.open('about:blank','_blank');
+      if(!win) throw Error('Allow the sign-in window.');
+      try {
+        win.opener=null;
+        const settings=await fetch(workshopAPI+'/auth/v1/settings',{credentials:'omit',referrerPolicy:'no-referrer',headers:{apikey:publicClient},signal:AbortSignal.timeout(10000)});
+        if(!(await settings.json()).external?.google) throw Error('Google disabled');
+        const verifier=base64url(crypto.getRandomValues(new Uint8Array(48)));
+        const challenge=base64url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+        await put(proofKey,{verifier,until:Date.now()+600000});
+        const query=new URLSearchParams({provider:'google',redirect_to:callbackPage,code_challenge:challenge,code_challenge_method:'s256'});
+        win.location.replace(workshopAPI+'/auth/v1/authorize?'+query);
+      } catch(e) {win.close();throw e;}
+    }
+    async function finish(code) {
+      const pending=await get(proofKey);
+      if(!code||!pending||pending.until<Date.now()) throw Error('Start sign-in from Workshop again.');
+      await put(proofKey,null);
+      await save(await request('/auth/v1/token?grant_type=pkce',{auth_code:code,code_verifier:pending.verifier}));
+    }
+    async function signOut() {
+      const s=await session();await put(authKey,null);await put(proofKey,null);
+      if(s) await request('/auth/v1/logout?scope=local',{},s.token).catch(()=>{});
+    }
+    return {session,rpc,signIn,finish,signOut};
+  }
+  const cloud=createCommunityClient();
+  if(location.origin==='https://myanimelist.net'&&location.pathname==='/'&&new URLSearchParams(location.search).get('mpg')==='workshop') {
+    const code=new URLSearchParams(location.search).get('code');
+    history.replaceState(null,'','/');
+    try {await cloud.finish(code);window.close();location.replace('/');}
+    catch {window.alert('Workshop sign-in was not completed. Return to the gallery and try again.');location.replace('/');}
+    return;
+  }
   const match = location.pathname.match(/^\/animelist\/([a-zA-Z0-9_-]+)\/?$/i);
   const profile=!location.hash && !location.search && location.pathname.match(/^\/profile\/([a-zA-Z0-9_-]+)\/?$/i);
   const home=location.pathname==='/' && !location.search && !location.hash;
@@ -349,7 +436,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.0.0</small>
+          <small id="version">MAL Poster Gallery · 3.1.0</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -3891,7 +3978,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 3.0.0'));
+    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 3.1.0'));
     return {apply,hidden};
   }
 
@@ -5889,35 +5976,263 @@
         bad.reportValidity();bad.setCustomValidity('');return false;
       }};
     }
-    const repo='https://github.com/Dogup/MAL-Poster-Gallery';
-    let community=[],feedTime=0;
-    async function updateThemes(signal) {
-      // Use the maintainer's reviewed snapshot. Mutable issue bodies never reach the renderer.
-      const get=async url=>{
-        const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal});
-        if(!response.ok) throw Error('Gallery offline');
-        const data=await response.json();
-        if (!Array.isArray(data)) throw Error('Invalid feed');
-        return data.slice(0,100);
-      };
-      const feed=await get('https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/themes.json');
-      const votes=new Map();
-      if(feed.length) {
+    function socialWorkshop({view,bar,filters,notice,shelf,official,choose,draw,editStudio,clear}) {
+      const tabs=make('div','social-tabs'),body=make('div','social-body'),account=make('div','social-account');
+      const feedback=make('div','social-feedback'),pager=make('div','social-pages');
+      feedback.setAttribute('role','status');
+      view.prepend(account,tabs);view.append(body,pager);tabs.after(feedback);
+      const labels={
+        browse:t('Explore','Keşfet'),mine:t('My creations','Tasarımlarım'),following:t('Following','Takip'),
+        inbox:t('Inbox','Bildirimler'),pending:t('Moderation Studio','Yönetim'),reports:t('Reports','Şikâyetler'),
+        stats:t('Statistics','İstatistikler'),publish:t('Publish theme','Tema yayımla')};
+      const stateNames={pending:t('Pending','Bekliyor'),approved:t('Approved','Onaylandı'),rejected:t('Rejected','Reddedildi'),
+        removed:t('Removed','Kaldırıldı'),following:t('New from a creator you follow','Takip ettiğin tasarımcıdan'),liked:t('New likes','Yeni beğeniler')};
+      const installed=new Map(official.map(r=>[r.id,r]));
+      let mode='browse',user=null,data=null,task,off=false,busy=false,waiter,timer,started=false,page=0,form=null;
+      let connected=false;
+      const known=new Map();
+      function button(label,fn,cls='') {
+        return action(label,e=>{if(e.isTrusted&&!busy&&!off) fn();},cls);
+      }
+      function lock(value) {
+        busy=value;view.toggleAttribute('aria-busy',value);
+        view.inert=value;
+      }
+      function say(text) {feedback.textContent=text;}
+      function fail(e) {
+        say(e.status===401?t('Session expired. Sign out, then sign in again.','Oturum süresi doldu. Çıkış yapıp tekrar gir.'):
+          e.status===409?t('Already submitted or artist name in use.','Daha önce gönderildi veya ad kullanımda.'):
+          e.status===400&&e.message?.length<96?e.message:
+          t('Community unavailable. Your local themes still work.','Topluluğa ulaşılamıyor. Yerel temaların kullanılabilir.'));
+      }
+      function mapRow(r) {
+        const base=installed.get(r.id);
+        const theme=base?.theme||unpack(r.code);
+        return {...base,...r,remote:true,code:base?.code||r.code,theme,anime:base?.anime||r.tags||'',
+          tone:base?.tone||theme?.values.accent||'',votes:r.likes,picks:r.featured,date:Date.parse(r.date)||0};
+      }
+      async function request(op,payload,signal) {
+        const expected=user?.id;
+        const current=await cloud.session();
+        if(current?.id!==expected) {switchTo('browse');throw Error('Account changed');}
+        return cloud.rpc(op,payload,signal,expected);
+      }
+      async function login() {
         try {
-          const issues=await get('https://api.github.com/repos/Dogup/MAL-Poster-Gallery/issues?state=all&labels=theme-approved&per_page=100');
-          for(const issue of issues) if(!issue.pull_request) votes.set(issue.number,Number(issue.reactions?.['+1'])||0);
-        } catch { /* Optional vote counts must not block the approved designs. */ }
+          await cloud.signIn();
+          say(t('Finish Google sign-in in the new window.','Yeni pencerede Google girişini tamamla.'));
+          const until=Date.now()+180000;clearInterval(waiter);
+          waiter=setInterval(async()=>{
+            if(off||Date.now()>until){clearInterval(waiter);return;}
+            if(await cloud.session()) {
+              clearInterval(waiter);say('');await load(mode);
+            }
+          },1100);
+        } catch (error) {
+          say(error.message==='Google disabled'?t('Google sign-in is not enabled yet. You can still preview, save and apply themes.','Google girişi henüz açılmadı. Temaları önizleyebilir, kaydedebilir ve uygulayabilirsin.'):
+            t('Could not start sign-in. Check your connection and allow pop-ups.','Giriş başlatılamadı. Bağlantını ve açılır pencere iznini kontrol et.'));
+        }
       }
-      const rows=[];
-      for (const item of feed) {
-        if (!item||!Number.isSafeInteger(item.issue)||item.issue<1||typeof item.title!=='string'||typeof item.author!=='string') continue;
-        const theme=unpack(item.code);
-        if (!theme) continue;
-        rows.push({title:item.title.slice(0,48),anime:String(item.anime||'').slice(0,72),code:item.code,theme,id:'gh'+item.issue,
-          author:item.author.slice(0,40),link:repo+'/issues/'+item.issue,votes:votes.get(item.issue)||0,
-          date:Date.parse(item.date)||0,picks:item.pick===true,tone:theme.values.accent});
+      function switchTo(key) {page=0;say('');load(key);}
+      function nav() {
+        const unread=data?.notices?.filter(n=>!n.seen).length||0;
+        account.replaceChildren();tabs.replaceChildren();
+        const me=make('strong','',user?(data?.alias||t('Signed in','Giriş yapıldı')):t('Community','Topluluk'));
+        account.append(me);
+        if(user) {
+          const identity=make('small','','ID · '+user.id.slice(-12));identity.title=t('Workshop account ID','Workshop hesap kimliği');
+          account.append(identity,button(t('Sign out','Çıkış'),async()=>{
+            lock(true);try {await cloud.signOut();form=null;data=null;user=null;page=0;known.clear();say('');await load('browse');}
+            finally {lock(false);}
+          }));
+        } else account.append(button(t('Continue with Google','Google ile devam et'),login,'ws-google'));
+        const keys=['browse','mine','following','inbox'];
+        if(data?.admin) keys.push('pending','reports','stats');
+        keys.push('publish');
+        for(const key of keys) {
+          const badge=key==='inbox'?unread:key==='pending'||key==='reports'?data?.totals?.[key]:0;
+          const tab=button(labels[key]+(badge?' · '+badge:''),()=>switchTo(key),'social-'+key);
+          tab.setAttribute('aria-pressed',String(mode===key));tabs.append(tab);
+        }
       }
-      community=rows;feedTime=Date.now();
+      async function load(next='browse',append=false) {
+        clearTimeout(timer);task?.abort();
+        const job=task=new AbortController();
+        const timeout=setTimeout(()=>job.abort(),15000);
+        const old=user?.id;
+        mode=next;
+        try {
+          const signed=await cloud.session();
+          if(off||job!==task) return;
+          user=signed;
+          if(old!==user?.id) {
+            data=null;known.clear();
+            if(old){form=null;mode='browse';}
+          }
+          if (!append) {known.clear();connected=false;draw();}
+          const priv=!user&&mode!=='browse';
+          const which=priv||mode==='inbox'||mode==='publish'?'browse':mode;
+          if (!append) {
+            body.replaceChildren();pager.replaceChildren();nav();
+            setLayout();if(mode!=='browse') body.append(make('p','',t('Loading…','Yükleniyor…')));
+          }
+          const result=await cloud.rpc('list',{view:which,page:append?page:0},job.signal,user?.id);
+          if(off||job!==task) return;
+          connected=true;data=result;
+          const rows=data.items.map(mapRow);
+          if(mode==='browse') {
+            const order=official.map(o=>o.id);
+            rows.sort((a,b)=>Number(b.week)-Number(a.week)||(order.indexOf(a.id)-order.indexOf(b.id)));
+          }
+          if (!append) {page=0;known.clear();}
+          rows.forEach(r=>known.set(r.id,r));
+          nav();body.replaceChildren();pager.replaceChildren();
+          if (priv) {
+            body.append(make('h3','',labels[mode]),make('p','',t('Sign in to publish, follow creators and get notifications. Browsing is open to everyone.','Yayımlamak, takip etmek ve bildirimleri görmek için giriş yap.')),button(t('Continue with Google','Google ile devam et'),login,'ws-use'));return;
+          }
+          if(mode==='browse') draw();
+          else if(mode==='publish') publisher();
+          else if(mode==='stats') statistics();
+          else if(mode==='inbox') inbox();
+          else {
+            if (!known.size) body.append(make('p','social-empty',mode==='pending'?t('All caught up. No submissions awaiting review.','İncelenecek tema yok.'):t('Nothing here yet.','Henüz bir şey yok.')));
+            for(const r of known.values()) body.append(detail(r));
+          }
+          if(rows.length===40&&!['inbox','publish'].includes(mode)) pager.append(button(t('Load more','Daha fazla'),()=>{page++;load(mode,true);}));
+          if(mode==='browse'&&page===0) timer=setTimeout(()=>{if(!off&&!busy&&view.offsetWidth&&!document.hidden) load('browse');},120000);
+        } catch(e) {
+          if(off||job!==task) return;
+          if(append) page--;
+          connected=false;data=null;known.clear();mode='browse';nav();setLayout();body.replaceChildren();draw();fail(e);
+        } finally {clearTimeout(timeout);}
+      }
+      function setLayout(){
+        const hidden=mode!=='browse';shelf.hidden=filters.hidden=notice.hidden=hidden;body.hidden=!hidden;
+      }
+      async function mutate(op,payload,after=mode) {
+        if (busy||off) return;
+        if (!user) {login();return;}
+        task?.abort();clearTimeout(timer);lock(true);say('');
+        try {
+          await request(op,payload);
+          if(off) return;
+          if(op==='publish') form=null;
+          await load(after);
+          if(op==='publish') say(t('Submitted for review. Track it in My creations.','İncelemeye gönderildi. Tasarımlarım’dan takip edebilirsin.'));
+        } catch(e) {fail(e);}
+        finally {lock(false);}
+      }
+      function publisher() {
+        const draft=form ||= {code:null,title:'',tags:'',summary:'',alias:'',parent:null};
+        body.append(make('h3','',t('Share your design','Tasarımını paylaş')));
+        if(!draft.code) {
+          body.append(make('p','',t('Start with a saved design, or edit your active theme in the studio.','Kayıtlı bir tema seç veya stüdyoda aktif temayı düzenle.')));
+          const mine=decode(setting('themeLibrary'));
+          if(Array.isArray(mine)) for(const row of mine) {
+            if(unpack(row?.code)) body.append(button(row.title,()=>publish(row.code,row.title,row.parent)));
+          }
+          body.append(button(t('Open studio','Stüdyoyu aç'),()=>editStudio(),'ws-use'));return;
+        }
+        const theme=unpack(draft.code);if(!theme) return;
+        const formBox=make('form','social-form');
+        formBox.append(scenery(theme.style.scene));
+        function field(key,label,limit) {
+          const wrap=make('label','',label),el=make(key==='summary'?'textarea':'input','');
+          el.value=draft[key]||'';el.name=key;el.maxLength=limit;el.required=['alias','title'].includes(key);
+          if(key==='alias') {el.minLength=3;el.pattern='[a-zA-Z0-9_\\-]{3,24}';el.placeholder='Artist_01';}
+          el.oninput=()=>draft[key]=el.value;wrap.append(el);formBox.append(wrap);
+        }
+        if(!data.alias) field('alias',t('Public artist name · permanent','Herkese açık kalıcı sanatçı adı'),24);
+        field('title',t('Theme title','Tema adı'),48);field('tags',t('Anime & tags','Anime ve etiketler'),96);field('summary',t('Description','Açıklama'),360);
+        if(draft.parent) formBox.append(make('p','',t('Remix credit included.','Kaynak tasarımcı belirtilecek.')));
+        formBox.append(make('small','',t('Your artist name, title, description, tags, colors, font names and selected poster URL become public after approval.','Sanatçı adın, başlık, açıklama, etiketler, renkler, font adları ve seçili afiş adresi onay sonrasında herkese açılır.')));
+        const send=action(t('Submit for review','Onaya gönder'),null,'ws-use');send.type='submit';
+        formBox.onsubmit=e=>{e.preventDefault();if(e.isTrusted&&confirm(t('Send this design to the moderation queue?','Tasarım inceleme sırasına gönderilsin mi?'))) mutate('publish',{...draft},'mine');};
+        formBox.append(send,button(t('Change design','Tema değiştir'),()=>{form=null;switchTo('publish');}));body.append(formBox);
+      }
+      function publish(code,title,parent) {form={code,title,summary:'',tags:'',parent:parent||null};switchTo('publish');}
+      function statistics(){
+        const panel=make('div','social-stats');
+        for(const [key,label] of Object.entries({pending:labels.pending,approved:t('Published','Yayımlanan'),reports:labels.reports,artists:t('Creators','Tasarımcı'),likes:t('Likes','Beğeni'),uses:t('Unique applies','Benzersiz uygulama')})) {
+          const stat=make('div','',label);stat.prepend(make('strong','',data.totals[key]));panel.append(stat);
+        }
+        body.append(panel);
+      }
+      function inbox() {
+        if(!data.notices.length) body.append(make('p','',t('No notifications yet.','Henüz bildirim yok.')));
+        else body.append(button(t('Mark all read','Okundu işaretle'),()=>mutate('read',{through:data.notices[0].id})));
+        for(const n of data.notices) body.append(make('p','social-event',(n.seen?'':'● ')+stateNames[n.event]+' · '+n.title+' · '+new Date(n.created).toLocaleDateString()));
+      }
+      function actions(row,container) {
+        const id=row.id;
+        const run=(op,label,extra={})=>button(label,()=>{
+          if (['report','reject','remove'].includes(op)) {
+            container.querySelector('.social-compose')?.remove();
+            const box=make('div','social-compose'),field=make('textarea','');
+            field.placeholder=t('Reason · 3–240 characters','Neden · 3–240 karakter');
+            field.setAttribute('aria-label',field.placeholder);field.maxLength=240;
+            box.append(field,button(label,()=>{
+              const reason=field.value.trim();
+              if(reason.length<3){field.focus();return say(t('Please enter 3–240 characters.','3–240 karakter gir.'));}
+              if(op==='report'||confirm(label+' · '+row.title+'?')) mutate(op,{id,reason});
+            },'social-send'),button(t('Cancel','Vazgeç'),()=>box.remove()));
+            container.append(box);field.focus();
+          } else if(!['approve','feature','week','dismiss'].includes(op)||confirm(label+' · '+row.title+'?')) mutate(op,{id,...extra});
+        },'social-'+op);
+        if (row.status==='pending'&&data.admin) {
+          if(row.theme) container.append(run('approve',t('Approve','Onayla')));
+          container.append(run('reject',t('Reject','Reddet')));
+        }
+        if(row.status!=='approved') return;
+        if (!installed.has(id)&&!row.mine) container.append(
+          run(row.following?'unfollow':'follow',row.following?t('Unfollow','Takibi bırak'):t('Follow','Takip et')),
+          run('report',t('Report','Şikâyet et')));
+        if(data.admin) {
+          container.append(run('feature',row.featured?t('Unfeature','Seçkiden çıkar'):t('Feature','Öne çıkar'),{value:!row.featured}),
+            run('week',t('Theme of the week','Haftanın teması')));
+          if(!installed.has(id)) container.append(run('remove',t('Remove','Kaldır')));
+          if(row.reports?.length) container.append(run('dismiss',t('Resolve reports','Şikâyetleri kapat')));
+        }
+      }
+      function detail(row) {
+        const box=make('article','social-row'),copy=make('div',''),tools=make('div','social-tools');
+        if(row.theme) {
+          const art=scenery(row.theme.style.scene);art.style.backgroundColor=row.theme.values.glow;box.append(art);
+          tools.append(button(t('Preview','Önizle'),()=>choose(row,'preview'),'social-preview'));
+        } else box.append(make('div','',t('Invalid code','Geçersiz kod')));
+        copy.append(make('small','',stateNames[row.status]+' · '+row.author+' · ♥ '+row.likes+' · '+row.uses+' '+t('applies','uygulama')),
+          make('h3','',row.title),make('p','',row.summary||row.tags));
+        if(row.parent) copy.append(make('small','',t('Remix of ','Kaynak ')+row.parent+' · '+row.credit));
+        if(row.reason) copy.append(make('p','social-reason',row.reason));
+        for(const report of row.reports||[]) copy.append(make('p','social-reason',report));
+        actions(row,tools);copy.append(tools);box.append(copy);return box;
+      }
+      function decorate(card,row,heart) {
+        if(!row.remote) return;
+        const tools=make('div','social-tools');
+        const credit=row.parent?' · '+t('Remix of ','Kaynak ')+row.parent+' / '+row.credit:'';
+        const badge=row.week?t('Theme of the week','Haftanın teması'):row.featured&&!installed.has(row.id)?t('Editor’s pick','Editör seçimi'):row.likes>=10?t('Fan favorite','Sevilen tasarım'):row.likes>=3?t('Rising artist','Yükselen tasarımcı'):'';
+        if(badge) card.querySelector('.ws-picture').append(make('span','social-badge',badge));
+        if(row.summary||credit) card.append(make('p','social-summary',row.summary+credit));
+        heart.textContent='♥ '+row.likes;heart.disabled=!!row.mine;
+        heart.setAttribute('aria-pressed',String(row.liked));heart.setAttribute('aria-label',t('Community likes','Topluluk beğenileri')+' '+row.likes);
+        heart.onclick=e=>{if(e.isTrusted) mutate(row.liked?'unlike':'like',{id:row.id});};
+        actions(row,tools);
+        if(tools.children.length) card.append(tools);
+      }
+      function track(id) {
+        if(user&&id) request('use',{id}).catch(()=>{});
+      }
+      function checkAccount(){
+        if (!off&&!busy&&!document.hidden&&view.offsetWidth) cloud.session().then(s=>{
+          if(!off&&s?.id!==user?.id) load(user?'browse':mode);
+        }).catch(()=>{});
+      }
+      window.addEventListener('focus',checkAccount);
+      function stop() {window.removeEventListener('focus',checkAccount);off=true;task?.abort();clearTimeout(timer);clearInterval(waiter);}
+      return {decorate,track,publish,stop,rows:()=>connected?[...known.values()].filter(r=>r.theme&&r.status==='approved'):official,
+        reload:()=>switchTo('browse'),connected:()=>connected,
+        start:()=>{if(!started){started=true;load();}}};
     }
     function workshop(choose,edit,undo) {
       const view=make('div','workshop'),bar=make('div','ws-bar'),shelf=make('div','ws-shelf'),notice=make('small','ws-note');
@@ -5936,7 +6251,7 @@
         if(theme&&typeof r.id==='string') collection.set(r.id,{id:r.id,title:String(r.title),author:String(r.author),anime:String(r.anime||''),tone:String(r.tone||''),theme,code:r.code});
       }
       const covers=[...app.querySelectorAll('img.art.ready')].filter(x=>x.naturalWidth).slice(0,24);
-      let request,loading=false;
+      
       notice.setAttribute('role','status');
       const search=make('input','');search.type='search';search.placeholder=t('Theme, anime or artist','Tema, anime veya tasarımcı');search.setAttribute('aria-label',search.placeholder);
       function filter(label,options) {
@@ -5956,24 +6271,11 @@
       toggle.setAttribute('aria-expanded','false');
       filters.append(search,toggle,sort,color,air,effect,clear);clear.className='ws-clear';
       search.oninput=draw;
-      const refresh=action(t('Load from GitHub','GitHub’dan yükle'),async()=>{
-        if(loading) return;
-        if(Date.now()-feedTime<60000){if(community.length) {clear.click();sort.value='shared';}else notice.textContent=t('No approved submissions yet.','Henüz onaylı tema yok.');draw();return;}
-        loading=refresh.disabled=true;notice.textContent=t('Checking approved themes…','Onaylı temalar alınıyor…');
-        request=new AbortController();
-        const timeout=setTimeout(()=>request.abort(),10000);
-        try {
-          await updateThemes(request.signal);
-          if(community.length) {clear.click();sort.value='shared';}
-          notice.textContent=community.length?t('GitHub votes · Open the artist’s post to vote.','GitHub oyları · Oy için gönderiyi aç.'):
-            t('No approved submissions yet. You can submit a design from the studio.','Henüz onaylı tema yok. Stüdyodan tema gönderebilirsin.');
-          draw();
-        } catch {notice.textContent=t('GitHub is unavailable. Your installed themes are still here.','GitHub’a erişilemiyor. Yerel temaların kullanılabilir.');}
-        finally {clearTimeout(timeout);loading=refresh.disabled=false;}
-      });
+      const refresh=action(t('Refresh','Yenile'),()=>social.reload());
       bar.append(action(t('Theme studio','Tema stüdyosu'),edit),refresh);
       if (undo) bar.append(action(t('Undo theme','Önceki tema'),undo));
       view.append(bar,filters,notice,shelf);
+      const social=socialWorkshop({view,bar,filters,notice,shelf,official,choose,draw,editStudio:edit,clear});
       function tone(row) {
         if(!row.tone.startsWith('#')) return row.tone;
         const [r,g,b]=row.tone.slice(1).match(/../g).map(x=>parseInt(x,16));
@@ -5981,17 +6283,15 @@
         return r>=g&&r>=b?(b>g?'Pink':g>140?'Gold':'Red'):g>=b?'Teal':b>g+90?'Neon':'Blue';
       }
       function draw() {
-        const all=new Map([...collection,...[...official,...community].map(r=>[r.id,r])]);
-        let rows=(sort.value==='mine'?personalThemes():[...all.values()]).filter(r=>(sort.value==='saved'?collection.has(r.id):sort.value==='liked'?hearts.has(r.id):
-          sort.value==='picks'?r.picks:sort.value==='shared'?!!r.link:true)&&(!color.value||tone(r)===color.value)&&
+        const all=new Map([...(sort.value==='saved'?[...collection]:[]),...social.rows().map(r=>[r.id,r])]);
+        let rows=(sort.value==='mine'?personalThemes():[...all.values()]).filter(r=>(sort.value==='saved'?collection.has(r.id):sort.value==='liked'?(r.remote?r.liked:hearts.has(r.id)):
+          sort.value==='picks'?r.picks:sort.value==='shared'?r.remote&&!official.some(o=>o.id===r.id):true)&&(!color.value||tone(r)===color.value)&&
           (!air.value||air.value===r.theme.style.air)&&(!effect.value||effect.value===r.theme.style.hover)&&
           [r.title,r.author,r.anime].some(s=>s.toLowerCase().includes(search.value.trim().toLowerCase())));
         const rank=r=>sort.value==='new'?r.date||0:sort.value==='hot'?(r.votes||0)/Math.pow(1+(Date.now()-(r.date||0))/86400000,1.4):r.votes||0;
         if (['new','hot','top'].includes(sort.value)) rows.sort((a,b)=>rank(b)-rank(a));
         shelf.replaceChildren();
-        if (['hot','top','new','shared'].includes(sort.value)&&!feedTime) notice.textContent=t('Load from GitHub to include community designs and votes.','Topluluk tasarımları ve oylar için GitHub’dan yükle.');
-        if(!rows.length&&sort.value==='shared'&&!feedTime) notice.textContent=t('Load from GitHub to browse approved themes.','Onaylı temalar için GitHub’dan yükle.');
-        if (!rows.length) shelf.append(make('p','',t('No matches. Clear filters or load community themes from GitHub.','Eşleşme yok. Filtreleri temizle veya GitHub’dan tema yükle.')));
+        if (!rows.length) shelf.append(make('p','',t('No designs here yet. Try a different filter.','Henüz tasarım yok. Başka bir filtre dene.')));
         rows.forEach((row,i)=>shelf.append(tile(row,i)));
       }
       function tile(row,index) {
@@ -6027,9 +6327,6 @@
         },'ws-like');
         heart.setAttribute('aria-pressed',String(hearts.has(row.id)));heart.setAttribute('aria-label',t('Like locally','Yerel beğeni'));
         meta.append(artist,make('small','',row.anime||v.air),heart);
-        if(row.link) {
-          const vote=make('a','',t('Vote','Oy')+' '+row.votes);vote.rel='noopener noreferrer';vote.target='_blank';vote.href=row.link;meta.append(vote);
-        }
         const keep=action('',()=>{
           if(collection.has(row.id)) collection.delete(row.id);
           else {const {id,title,author,anime,tone,code}=row;collection.set(id,{id,title,author,anime,tone,code});}
@@ -6044,10 +6341,10 @@
         tools.append(action(t('Preview','Önizle'),()=>choose(row,'preview')),action(t('Remix','Düzenle'),()=>choose(row,'remix')),keep,action(t('Apply','Uygula'),()=>choose(row,'apply'),'ws-use'));
         card.append(pic,meta,tools);
         if (pic.title) card.append(make('small','ws-font-note',pic.title));
-        return card;
+        social.decorate(card,row,heart);return card;
       }
       draw();
-      return {view,refresh:()=>{if(sort.value==='mine') draw();},stop:()=>request?.abort()};
+      return {view,refresh:()=>{social.start();if(sort.value==='mine') draw();},stop:social.stop,track:social.track,publish:social.publish};
     }
 
     const savedStyle=validStyle(stored?.style)?Object.fromEntries(Object.keys(standard).map(k=>[k,stored.style[k]])):{...standard};
@@ -6056,7 +6353,7 @@
     if(initialHeading) loadFont(initialHeading,activeTitle).then(link=>{
       if (savedStyle.titleFont===initialHeading) setHeading(initialHeading,link);else link?.remove();
     }).catch(()=>message(t('Heading font unavailable.','Başlık fontu yüklenemedi.')));
-    function themeLibrary(draft,font,reflect,apply,style,advanced) {
+    function themeLibrary(draft,font,reflect,apply,style,advanced,send,source) {
       const box=make('details','theme-library'),summary=make('summary','',t('My themes & codes','Temalarım ve kodlar'));
       const name=make('input','theme-name'),code=make('input','theme-code'),list=make('div','theme-list');
       const note=make('small','theme-feedback');note.setAttribute('role','status');
@@ -6083,7 +6380,7 @@
         note.textContent=t('Choose a valid font first.','Önce geçerli bir font seç.');
       }
       function preview(theme,title='') {
-        Object.assign(draft,theme.values);Object.assign(style,theme.style);advanced.sync();font.value=theme.name;reflect();
+        source(null);Object.assign(draft,theme.values);Object.assign(style,theme.style);advanced.sync();font.value=theme.name;reflect();
         name.value=title;
         note.textContent=t('Preview · ','Önizleme · ')+(theme.name||t('System font','Sistem fontu'))+t(' · Apply to use',' · Kullanmak için Uygula');
       }
@@ -6091,7 +6388,7 @@
         list.replaceChildren();
         for (const row of rows) {
           const theme=unpack(row.code),item=make('div','theme-row');
-          const load=action('',()=>preview(theme,row.title),'theme-load');
+          const load=action('',()=>{preview(theme,row.title);source(row.parent||null);},'theme-load');
           for(const k of ['bg','accent','link','heart']) {
             const chip=make('i','');chip.style.background=theme.values[k];load.append(chip);
           }
@@ -6112,7 +6409,7 @@
         const at=rows.findIndex(r=>r.title.toLowerCase()===title.toLowerCase());
         if (at>=0&&!confirm(t('Replace saved theme?','Kayıtlı tema değiştirilsin mi?')+'\n'+rows[at].title)) return;
         if (at>=0) rows.splice(at,1);
-        store([{title,code:value},...rows]);
+        store([{title,code:value,parent:source()},...rows]);
       },'theme-save');
       const copy=action(t('Copy code','Kodu kopyala'),async()=>{
         const value=current();if (!value) return;
@@ -6124,11 +6421,8 @@
           if(code.value===value) note.textContent=t('Copy the selected code manually.','Seçili kodu elle kopyala.');
         }
       },'theme-copy');
-      const submit=action(t('Submit to Workshop via GitHub ↗','GitHub ile galeriye gönder ↗'),()=>{
-        const value=current();if(!value) return;
-        if(!name.value.trim()){name.focus();note.textContent=name.placeholder;return;}
-        const query=new URLSearchParams({title:'[Theme] '+name.value.trim(),body:value+'\n\nAnime: \n\nReview your theme code and optional anime inspiration before posting publicly.'});
-        window.open(repo+'/issues/new?'+query,'_blank','noopener,noreferrer');
+      const submit=action(t('Publish to Workshop','Galeriye gönder'),e=>{
+        if(!e.isTrusted) return;const value=current();if(value) send(value,name.value.trim());
       },'theme-submit');
       function invalid(blocked) {
         submit.disabled=save.disabled=copy.disabled=apply.disabled=blocked;
@@ -6186,7 +6480,7 @@
         [t('Graphite','Grafit'),{bg:'#101113',glow:'#20252a',panel:'#202326',field:'#101214',accent:'#e8edef',link:'#cfdfe8',muted:'#c4ccd0',line:'#67737d',heart:'#fb887b',progress:'#cee3f3',runes:'#ccddea'}]
       ];
       for (const [name,values] of presets) {
-        const b=action(name,()=>{Object.assign(draft,defaults,values);Object.assign(style,standard);advanced.sync();reflect();});
+        const b=action(name,()=>{parent=applied=null;Object.assign(draft,defaults,values);Object.assign(style,standard);advanced.sync();reflect();});
         b.style.setProperty('--preset',values.accent);buttons.append(b);
       }
       const font=make('input','');font.id='theme-font';font.placeholder='Open Sans';font.value=savedFont;
@@ -6206,7 +6500,7 @@
       fontLabel.htmlFor=font.id;
       const note=make('small','',t('Apply connects to Google Fonts now and on future visits. Leave blank for the system font.',
         'Uygula, Google Fonts’a şimdi ve sonraki ziyaretlerde bağlanır. Sistem fontu için boş bırak.'));
-      const reset=action(t('Reset all','Tümünü sıfırla'),()=>{Object.assign(draft,defaults);Object.assign(style,standard);advanced.sync();font.value='';reflect();},'theme-reset');
+      const reset=action(t('Reset all','Tümünü sıfırla'),()=>{parent=applied=null;Object.assign(draft,defaults);Object.assign(style,standard);advanced.sync();font.value='';reflect();},'theme-reset');
       const apply=action(t('Apply','Uygula'),async()=>{
         if (!advanced.check()) return;
         const name=font.value.trim()?family(font.value):'';
@@ -6223,6 +6517,7 @@
           setHeading(style.titleFont,heading);Object.assign(savedStyle,style);
           setFont(name,link);savedFont=name;Object.assign(colors,draft);
           const ok=saveSetting(key,JSON.stringify({colors,font:name,style}));
+          if(applied) gallery.track(applied);
           dlg.close();
           if (!ok) message(t('Theme saved for this page only.','Tema yalnız bu sayfaya uygulandı.'));
         } catch {link?.remove();heading?.remove();status.textContent=t('Could not load font. Try a different name.','Font yüklenemedi. Başka bir ad dene.');}
@@ -6230,7 +6525,9 @@
       },'theme-apply');
       font.onkeydown=e=>{if (e.key==='Enter'&&!e.isComposing) {e.preventDefault();apply.click();}};
       const advanced=craftControls(style,reflect);
-      const library=themeLibrary(draft,font,reflect,apply,style,advanced);
+      let parent=null,applied=null;
+      const library=themeLibrary(draft,font,reflect,apply,style,advanced,(code,name)=>{browse(true);gallery.publish(code,name,parent);},
+        (...args)=>{if(args.length) parent=args[0];return parent;});
       const foot=make('div','theme-foot');
       const body=make('div','theme-body'),tools=make('div','craft-tools');
       const dock=make('div','ws-dock');
@@ -6248,11 +6545,12 @@
         if (visible) original={values:{...draft},style:{...style},name:font.value};
       }
       function choose(row,mode) {
-        load(row.theme);
+        const id=row.remote&&row.status==='approved'?row.id:null;
+        applied=id;load(row.theme);
         if (mode==='preview') return minimize(false,row.title);
         browse(false);body.scrollTop=0;
         if (mode==='apply') apply.click();
-        else {library.box.open=true;library.rename(row.title+' Remix');}
+        else {parent=id;applied=null;library.box.open=true;library.rename(row.title+' Remix');}
       }
       function restore() {
         if(!suspended) return;
@@ -6261,7 +6559,7 @@
       }
       function cancelPreview() {
         restore();
-        if (fromGallery) load(original);
+        if (fromGallery) {applied=null;load(original);}
       }
       function minimize(pick,label) {
         if (!advanced.check()||apply.disabled) return;
@@ -6270,7 +6568,7 @@
         app.toggleAttribute('data-picking',pick);
         const cancel=action(t('Back','Geri'),cancelPreview);
         dock.replaceChildren(make('strong','',pick?t('Pick a page element','Bir öğe seç'):label),cancel);
-        if (!pick) dock.append(action(t('Edit','Düzenle'),()=>{restore();browse(false);}),
+        if (!pick) dock.append(action(t('Edit','Düzenle'),()=>{restore();browse(false);parent=applied;applied=null;}),
           action(t('Apply','Uygula'),()=>{restore();browse(false);apply.click();},'ws-use'));
         app.append(dock);cancel.focus();previews.close();
       }
@@ -8692,6 +8990,47 @@
     #app[data-scene=tokyo] .ws-reveal {mix-blend-mode:screen}
     #app:is(.still,[data-sky-off]) .weather i {animation:none}
     #app.still .ws-picture:is(:focus-visible,:hover) .ws-fan img {transform:translateX(0)}
+    .social-account,.social-tabs,.social-tools,.social-pages {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .social-account {position:absolute;right:72px;top:14px;max-width:60%}
+    .social-account strong {max-width:175px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+    #app .social-account small {color:#cfb49c}
+    .social-tabs {gap:6px 20px;margin-bottom:15px;border-bottom:1px solid #ffffff26}
+    .social-tabs button {padding:10px 0;border-bottom:2px solid transparent;font-weight:600}
+    #app .social-tabs [aria-pressed=true] {color:#ffbf81;border-color:#ffac62}
+    .social-tabs .social-publish {margin-left:auto}
+    .social-account button,.social-body button,.social-tools button,.social-pages button {font-size:14px;border:1px solid #ffffff30;background:#ffffff09;border-radius:3px;padding:7px 11px;min-height:36px}
+    .workshop :is(.social-account,.social-tools,.social-body,.social-pages) button:hover {border-color:#ffbe7a}
+    #app .workshop :is(.social-approve,.social-form [type=submit]) {background:#ffab64;color:#281502;font-weight:650}
+    #app .social-tools :is(.social-remove,.social-reject) {color:#ffab99}
+    .social-feedback:not(:empty) {margin:6px 0 12px;color:#ffd093;overflow-wrap:anywhere}
+    .social-body h3 {font-size:22px;line-height:1.26;margin:9px 0}
+    .social-body p {line-height:1.46;overflow-wrap:anywhere}
+    .social-body {max-width:930px;margin:12px auto}
+    .social-row {display:grid;grid-template-columns:minmax(156px,32%) 1fr;gap:24px;align-items:center;padding:18px 0;border-bottom:1px solid #ffffff21;overflow-wrap:anywhere}
+    .social-row .atelier-art,.social-form .atelier-art {position:relative;aspect-ratio:2.5;border-radius:4px;overflow:hidden;width:100%;background:#392819}
+    .social-tools:not(:empty),.social-pages {margin-top:12px}
+    .social-summary {font-size:14px;overflow-wrap:anywhere;margin:8px 0;color:#f1d7bf}
+    .ws-picture .social-badge {position:absolute;top:10px;left:10px;color:#ffcd90;background:#130e09ec;padding:4px 7px;font-size:12px;border-radius:3px}
+    .social-form {max-width:560px;margin:auto}
+    .social-form label,.social-form small {display:block;margin:12px 0}
+    .theme-editor .social-form :is(input,textarea) {display:block;min-width:0;width:100%;padding:10px;margin-top:5px;border-radius:3px;background:#0d0b0a;border:1px solid #fff3;font:inherit}
+    .social-form textarea {min-height:80px;resize:vertical}
+    .social-form button {margin:0 9px 7px 0}
+    .social-body .social-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:20px;margin-top:26px}
+    .social-body .social-stats strong {display:block;font-size:32px;color:#ffbf81}
+    .social-event {padding:12px 0;border-bottom:1px solid #fff2}
+    .social-reason {color:#ffc397}
+    .workshop [hidden] {display:none!important}
+    @media(max-width:850px) {
+      .social-account {position:static;max-width:none;margin:4px 0 12px;justify-content:space-between}
+      .social-tabs {gap:3px 14px;font-size:14px}
+      .social-tabs .social-publish {margin:0}
+      .social-account strong {max-width:108px}
+      .social-row {grid-template-columns:1fr;gap:7px}
+      .social-tabs button {padding:7px 0}
+    }
+    .social-compose {flex:1 0 100%}
+    .social-compose textarea {display:block;width:100%;min-height:72px;margin-bottom:6px;background:#100f0e;border:1px solid #fff3;font:inherit;color:#fff;padding:8px}
     /* Roles are independent. Keep poster art, status semantics and editor controls readable. */
     #app[data-font],#app[data-font] * {font-family:var(--look-font)!important}
     #app:is([data-look~=bg],[data-look~=glow]) .ambient {background:radial-gradient(ellipse at 8% 12%,var(--look-glow),transparent 46%),radial-gradient(ellipse at 92% 86%,var(--look-glow),transparent 44%),var(--look-bg)}

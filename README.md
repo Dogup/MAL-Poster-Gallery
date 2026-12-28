@@ -36,19 +36,20 @@ In **Theme studio**, use **Pick element** to select a poster, heading, rating or
 
 ![Scene controls and background posters](docs/studio.jpg)
 
-### Share with the community
+### Community · 3.1 preview
 
-1. Open **My themes & codes**, name the design and choose **Save**. **Copy code** gives you a portable code without the local name. It can include the selected MAL poster URL and font names.
-2. **Submit to Workshop via GitHub** opens a public issue draft with your title and code. Add an anime inspiration if you like. Review it before posting from your GitHub account. Nothing is posted automatically.
-3. **Load from GitHub** fetches reviewed designs and optional public vote totals. Search by author, anime or title. Filter by color, atmosphere or effect. Select the artist to see their other designs. The **Vote** link opens their GitHub post, where you can leave a thumbs up.
+The community catalog runs on Supabase. Google sign-in requires provider setup by the operator. Browsing, applying, saving locally and copying codes work without an account. The 3.0 release remains the default download during the preview.
 
-The community catalog starts empty. New submissions require review. Trending weighs public votes by age. Popular uses total votes. Hearts, collections and named designs stay in browser site storage. Back up custom codes before clearing site data. Gallery updates use public GitHub endpoints without account credentials. The built-in themes work without loading the feed.
+1. Open **Theme Workshop** and select **Continue with Google**. Use a permanent public artist name when you publish for the first time.
+2. Choose **Publish theme** and pick a saved design, or open **My themes & codes** in the studio and send your current draft. Add a title, description and tags. The public feed shows approved designs only. Find your submissions and review notes under **My creations**.
+3. Use the heart to like a public design, **Follow** to watch an artist, or **Report** to flag a problem. **Remix** carries the source credit when you edit a public design in the studio. **Save** keeps a local copy. **Inbox** contains in-app notifications, including review decisions, likes grouped by hour and new work by artists you follow.
+4. Open **Moderation Studio** with a moderator account to preview submissions before approval, explain a rejection, review reports, feature or remove a design, choose a weekly pick and see totals. Usage counts distinct signed-in accounts that applied a design, not visits.
 
-<details><summary>Maintainer guide</summary>
+![Moderation Studio with a synthetic submission](docs/moderation.jpg)
 
-Check a submitted code in a disposable profile, verify the artist, image and title, then append a reviewed snapshot to [themes.json](themes.json). Each entry needs a positive numeric `issue`, a short `title`, the GitHub `author`, the full `code`, an ISO date in `date`, an optional `anime` and a boolean `pick` for editorial selection. Add the `theme-approved` label to the issue to include public thumbs-up counts. The gallery reads up to 100 entries and 100 labeled issues. Edits to a submission never replace its approved snapshot. Remove an entry from the catalog to unpublish it.
+Opening Workshop contacts Supabase. A Google login creates a Workshop identity, separate from your MAL login. The extension or userscript manager keeps the session in its private storage. Submissions include your public alias, design settings, selected MAL poster URL, font names and any title, tags or description you supply. Likes, follows, reports and signed-in applies are linked to the Workshop account. Reports are visible to moderators. No MAL login, cookies, private list or anime favorites are required. Use **Sign out** on shared browsers. A saved code can contain a public image URL and font names.
 
-</details>
+The public client identifier has no administrative privileges. Keep the database password, OAuth secret and service credentials out of the extension. The [database migration](supabase/migrations/202612280001_workshop.sql) defines the reviewed operations. Moderators are granted separately by the project owner. There is no automatic first-user promotion.
 
 ## Make it yours
 
@@ -260,7 +261,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.0.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.1.0**.
 
 ### Automatic updates from GitHub
 
@@ -321,7 +322,7 @@ Unexpected pages, unsupported subpages, login screens and forms stay in the orig
 
 Home and profile pages use MAL’s account menu to identify the signed-in user. **Use my MAL watchlist** lets home and your own profile read your anime list. Automatic comparison on another profile requests both lists and your MAL profile for shared favorites. You can turn these features off independently. On an anime list, the extra lookup runs when you choose **Compare**. Gallery data requests stay on MAL and use your existing access. Lists load in pages and comparisons run in memory. Missing or incomplete data does not produce a match percentage.
 
-Favorites belong to the browser profile, across lists and MAL logins. The extension saves anime metadata and the time you added each favorite in local extension storage. It does not save the list owner’s identity, score or watch progress. The userscript instead stores favorites in the site’s local storage, which is accessible to scripts on that origin. Both versions keep language, layout, motion and automatic loading preferences in site storage. Similarity matching runs on the loaded list without an extra service. Use a backup file to move favorites manually between the two versions. There is no separate backend, analytics or cloud sync.
+Favorites belong to the browser profile, across lists and MAL logins. The extension saves anime metadata and the time you added each favorite in local extension storage. It does not save the list owner’s identity, score or watch progress. The userscript instead stores favorites in the site’s local storage, which is accessible to scripts on that origin. Both versions keep language, layout, motion and automatic loading preferences in site storage. Similarity matching runs on the loaded list without an extra service. Use a backup file to move favorites manually between the two versions. Anime favorites are not synchronized to Workshop.
 
 When you arrange posters, the gallery saves the ordered anime IDs and whether the order is active. It uses a hash of the list username as the local key. The extension uses extension storage and the userscript uses MAL site storage. These arrangements are local and are separate from the favorites backup.
 
@@ -331,6 +332,6 @@ When you confirm a list edit, the gallery sends the anime ID, status, watched ep
 
 ## Development
 
-The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs`, `node test/anime.cjs`, `node test/community.cjs`, `node test/writing.cjs`, `node test/discovery.cjs`, `node test/search.cjs`, `node test/themes.cjs` and `node test/workshop.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
+The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs`, `node test/anime.cjs`, `node test/community.cjs`, `node test/writing.cjs`, `node test/discovery.cjs`, `node test/search.cjs`, `node test/themes.cjs` and `node test/workshop.cjs`. Tests use synthetic lists in a temporary profile. Install `@electric-sql/pglite@0.6.4` for `node test/workshop-db.cjs` and `node test/social.cjs`. These run local PostgreSQL with a synthetic identity provider and never post live designs. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
 
 MAL Poster Gallery is an independent project unaffiliated with MyAnimeList.
