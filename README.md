@@ -6,13 +6,27 @@
 
 ![Watch progress fills, then the cover cracks beneath the pointer, separates into shards and comes back together.](docs/hover.gif)
 
-Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.5.0/Hover-preview.mp4)
+Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.6.0/Hover-preview.mp4)
 
 **Prefer just the reflection?** Turn off **Glass shatter on hover** in the sliders menu. You can also turn off **Floating runes** separately. If your system requests reduced motion, choose **Enable gallery effects** to opt in for this gallery.
 
 ![Gallery of ten anime covers. Hovering over Aldnoah.Zero shows a MAL score of 7.38, the viewer’s 9/10 and progress of 8 out of 12 episodes.](docs/gallery.jpg)
 
 Want to see which shows a friend liked more than the MAL average? Open **Sort and filter** and choose **List owner’s score**. Hover over a poster to compare the scores, or press **Tab** to browse with the keyboard. Click a cover to open its anime page in a new tab.
+
+## Arrange your posters
+
+Drag a poster onto another spot in the grid. The number on the small cover shows where it will land. Hold it near the top or bottom to scroll. Press **Esc** to cancel a drag, or **U** to undo a move while the message is on screen. With the keyboard, focus a poster and press **Shift + an arrow key**.
+
+![Dragging Kaiju No. 8 to position three, with the target outlined in amber](docs/order.jpg)
+
+Each list remembers its own arrangement. Your favorites have a separate one. When you move posters with a filter on, the hidden titles keep their places. New titles appear at the end. You can sort by score or title and go back to **My order** at any time. **Clear my order** removes the arrangement for the current list or shelf. Wait for the full list to load before moving posters. Matches keep their own ranking.
+
+## Read a cover
+
+The ring around the star fills to the MAL community score. Higher scores give the reflection a warmer glint. Unrated shows have no ring. The gallery reads the score from the open MAL list, so it needs no extra request for each title. On the shelf, a matching entry on the open list supplies the latest available score. Other favorites show their saved score.
+
+A copper frame catches the light on favorites. On completed shows, a gold check appears inside a laurel as the progress bar fills. To find a finale to watch, choose **Sort and filter → Episodes → One episode left**. This looks for Watching and On hold entries with a known total and one episode remaining.
 
 ## Find shows like a favorite
 
@@ -48,7 +62,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.5.0**.
+Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.6.0**.
 
 ### Automatic updates from GitHub
 
@@ -95,13 +109,15 @@ This build is unsigned. Firefox removes the temporary installation when it resta
 | Edit or update your list | Click **MAL** to return to the original page. Refresh after editing. |
 | Close a panel or leave focus view | Press **Esc**. |
 
-English is the default. Titles use the English name when available, with the original name searchable too. The gallery sorts by MAL score by default. Choose **List order** to follow the order returned by MAL. Links to a specific watch status open with that status selected. Other MAL filters are not imported.
+English is the default. Titles use the English name when available, with the original name searchable too. The gallery starts with MAL score unless you have an active custom order. Choose **List order** to follow the order returned by MAL. Links to a specific watch status open with that status selected. Other MAL filters are not imported.
 
 ## Privacy and compatibility
 
 The gallery runs on MAL anime list pages. It starts as the page is being parsed, requests additional entries from MAL for long lists and loads covers from MAL’s CDN. The toolbar shortcut opens a dedicated MAL homepage URL and follows the account link in the site header. It does not request cookie access or save the account name.
 
 Favorites belong to the browser profile, across lists and MAL logins. The extension saves anime metadata and the time you added each favorite in local extension storage. It does not save the list owner’s identity, score or watch progress. The userscript instead stores favorites in the site’s local storage, which is accessible to scripts on that origin. Both versions keep language and motion preferences in site storage. Similarity matching runs on the loaded list without an extra service. Use a backup file to move favorites manually between the two versions. There is no separate backend, analytics or cloud sync.
+
+When you arrange posters, the gallery saves the ordered anime IDs and whether the order is active. It uses a hash of the list username as the local key. The extension uses extension storage and the userscript uses MAL site storage. These arrangements are local and are separate from the favorites backup.
 
 It never edits your list or grants access to private lists. Manga lists are outside its scope. If an entry is unreadable or a page fails to load, the gallery shows a warning. If a custom layout causes trouble, [open an issue](https://github.com/Dogup/MAL-Poster-Gallery/issues) with your browser, list style and steps to reproduce. Please leave out personal account details.
 

@@ -167,6 +167,8 @@ async function run(){
     p.on('request',r=>{if(r.url().includes('cdn.myanimelist.net')) extraCovers.push(r.url())});
     await card.hover({position:{x:60,y:80}});
     await loc('.active .sheen').waitFor();
+    assert.equal(await loc('.active .laurel').count(),1);
+    assert.equal(await loc('.active .rating .orbit').count(),1);
     assert.equal(await loc('.active .fill').evaluate(el=>getComputedStyle(el).animationName),'catchUp');
     assert.equal(await loc('.active .fill').evaluate(el=>el.style.width),'100%');
     await loc('.active .strain').waitFor();
@@ -178,6 +180,9 @@ async function run(){
     assert.equal(await loc('.glass').evaluate(el=>el.style.cssText),mark);
     await loc('.pane').first().waitFor();
     assert.equal(await loc('.pane canvas').count(),10);
+    const joins=await loc('.pane').evaluateAll(els=>els.map(el=>parseFloat(getComputedStyle(el).animationDuration)));
+    assert.equal(new Set(joins).size,10);
+    assert(Math.max(...joins)-Math.min(...joins)>.25);
     await loc('.glass').waitFor({state:'detached'});
     await card.hover({position:{x:75,y:93}});
     await p.waitForTimeout(1530);
@@ -237,6 +242,7 @@ async function run(){
     await click('#insights');
     await loc('.tile').first().hover();await loc('.tile .like').first().click();
     await loc('#saved span').filter({hasText:'1'}).waitFor();
+    await loc('.tile .gilded').first().waitFor();
     const stored=await worker.evaluate(()=>chrome.storage.local.get(null));
     const record=stored['mpg.favorite.31'];
     assert.equal(record.anime_title,'Demo One');
@@ -429,6 +435,76 @@ async function run(){
     await count(305);
     assert(Math.abs(await position()-before)<2,'visible row moved after loading');
     console.log('OK · scroll anchor after reordering, effects switch and reduced motion');
+    // A filtered move must keep hidden titles in their original positions.
+    html=markup([row(1),row(2),row(3),row(4),row(5)]);
+    await p.goto(base);await count(5);
+    const order=()=>loc('.tile').evaluateAll(els=>els.map(el=>Number(el.dataset.id)));
+    const slidePoster=async(from,to,cancel=false)=>{
+      const a=await loc('.poster').nth(from).boundingBox(),b=await loc('.poster').nth(to).boundingBox();
+      await p.mouse.move(a.x+a.width/2,a.y+a.height/2);
+      await p.mouse.down();
+      await p.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:9});
+      if(cancel) await p.keyboard.press('Escape');
+      await p.mouse.up();
+    };
+    await loc('.tab').filter({hasText:'Completed'}).click();
+    await slidePoster(2,0);
+    assert.deepEqual(await order(),[5,1,3]);
+    await loc('.tab').filter({hasText:/^All$/}).click();
+    assert.deepEqual(await order(),[5,2,1,4,3]);
+    await p.reload();await count(5);
+    assert.deepEqual(await order(),[5,2,1,4,3]);
+    assert.equal(await loc('#sort').inputValue(),'custom');
+    await slidePoster(0,2,true);
+    assert.deepEqual(await order(),[5,2,1,4,3]);
+    await loc('.poster').first().focus();await p.keyboard.press('Shift+ArrowRight');
+    assert.deepEqual(await order(),[2,5,1,4,3]);
+    assert.equal(await loc('.poster:focus h2').textContent(),'Story 5');
+    await p.keyboard.press('u');
+    assert.deepEqual(await order(),[5,2,1,4,3]);
+    await p.goto(base.replace('test_user','another'));await count(5);
+    assert.deepEqual(await order(),[1,2,3,4,5]);
+    await p.goto(base);await count(5);
+    await click('#options');await click('#forget-order');await click('#options');
+    await p.reload();await count(5);
+    assert.deepEqual(await order(),[1,2,3,4,5]);
+    console.log('OK · filtered drag, cancel, keyboard move, undo, list isolation and reset');
+    html=markup([
+      {...row(40),status:1,num_watched_episodes:12,anime_score_val:5,score:10},
+      {...row(41),is_rewatching:1},
+      {...row(43),num_watched_episodes:9},
+      {...row(44),status:1,num_watched_episodes:11,anime_score_val:0},
+      row(45)
+    ]);
+    await p.goto(base);await count(5);
+    assert.equal(await loc('.laurel').count(),1);
+    assert.equal(await loc('.tile[data-id="45"] .complete').count(),1);
+    assert.equal(await loc('.tile[data-id="44"] .orbit').count(),0);
+    assert.equal(await loc('.tile[data-id="40"] .rating .arc').getAttribute('stroke-dasharray'),'50 100');
+    await click('#options');await loc('#length').selectOption('final');await click('#options');
+    assert.deepEqual(await order(),[44]);
+    await click('[data-clear="length"]');
+    await click('#saved');
+    assert.equal(await loc('.tile').count(),2);
+    assert.equal(await loc('.gilded').count(),2);
+    assert.equal(await loc('.tile[data-id="40"] .rating strong').textContent(),'5.00');
+    assert.equal(await loc('.laurel').count(),0);
+    const initialShelf=await order();
+    await slidePoster(0,1);
+    const expected=initialShelf.slice().reverse();
+    assert.deepEqual(await order(),expected);
+    await click('#return');assert.equal(await loc('#sort').inputValue(),'score');
+    await p.reload();await count(5);await click('#saved');
+    assert.deepEqual(await order(),expected);
+    assert.equal(await loc('#shelf-sort').inputValue(),'custom');
+    await loc('#shelf-sort').selectOption('name');
+    await loc('#shelf-sort').selectOption('custom');assert.deepEqual(await order(),expected);
+    await click('#mode');
+    assert.equal(await loc('.slide.gilded').count(),2);
+    await click('#stage-heart');await loc('#undo').waitFor();
+    assert.equal(await loc('.slide.gilded').count(),1);
+    await click('#undo');await loc('.slide.gilded').nth(1).waitFor();
+    console.log('OK · finish rules, live score on shelf, last episode, independent shelf order and frame sync');
     assert.deepEqual(errors,[]);
     console.log('OK · classic layout, safe rendering, CDN, empty and private lists, scope');
   } finally {await browser.close();}
