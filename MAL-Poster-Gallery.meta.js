@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
-// @description  Customize MyAnimeList home, compare profiles and browse anime lists as poster galleries.
-// @version      2.0.0
+// @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
+// @version      2.1.0
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -13,6 +13,14 @@
 // @match        https://www.myanimelist.net/animelist/*
 // @match        https://myanimelist.net/profile/*
 // @match        https://www.myanimelist.net/profile/*
+// @match        https://myanimelist.net/anime/*
+// @match        https://www.myanimelist.net/anime/*
+// @match        https://myanimelist.net/topanime.php*
+// @match        https://www.myanimelist.net/topanime.php*
+// @match        https://myanimelist.net/character/*
+// @match        https://www.myanimelist.net/character/*
+// @match        https://myanimelist.net/people/*
+// @match        https://www.myanimelist.net/people/*
 // @run-at       document-start
 // @noframes
 // @grant        none

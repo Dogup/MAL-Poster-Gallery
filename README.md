@@ -4,6 +4,34 @@
 
 **[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
+## From poster to cast
+
+Open [Hunter x Hunter (2011)](https://myanimelist.net/anime/11061) to try the new anime view. Hover a portrait to see who voices the character, then choose it to jump to the cast. **Full cast & dubs** lets you switch language and search by name.
+
+![The cast panels expand on hover, followed by voice actors and similar anime](docs/anime.gif)
+
+- **Watch trailer** opens a player on the page. Use **More trailers** for other promos or open the video on YouTube. Closing the player stops playback.
+- **Similar** shows recommendations from MAL members. The die picks one without opening a new page. **Related** separates sequels, other versions and adaptations from recommendations.
+- **Browse episodes** keeps titles hidden until you choose **Reveal titles**. The episode number opens the original MAL episode page.
+- The heart saves a local favorite. **My list** or **Add to list** brings you to the original MAL controls to make account changes there.
+- Choose **Customize** to move or hide sections, change poster size, switch off effects or start on the original page. **Esc** closes the player or menus before returning to MAL.
+
+![Anime overview showing the poster, score, synopsis, trailer control and cast](docs/anime.jpg)
+
+### Where have I heard that voice?
+
+Open a character to browse their anime appearances and voice actors. Follow a voice actor to explore their other roles. When MAL provides the referring character, select the matching roles beside the actor’s name to narrow the filmography. For example, Mariya Ise voices Killua in the 2011 series and two movies.
+
+![A character page with voice actors and appearances](docs/character.jpg)
+
+![The voice actor page filtered to three Killua roles](docs/roles.jpg)
+
+### Explore the charts
+
+Choose **Season** or **Top anime** in the header. Filter the current page by title and format, or by genre on seasonal lists. Rankings keep MAL’s order and numbers. Switch seasons and follow the page links for more results. [Watch the anime view in motion](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.1.0/Anime-preview.mp4).
+
+![MAL rankings displayed as a poster grid](docs/charts.jpg)
+
 ## Make MAL home yours
 
 Open [MyAnimeList](https://myanimelist.net/) to browse seasonal anime, rankings, episode updates, recommendations and news. The homepage follows the sections MAL supplies. Examples below use demo accounts and sample lists.
@@ -17,13 +45,13 @@ Open [MyAnimeList](https://myanimelist.net/) to browse seasonal anime, rankings,
 
 ![Switch from the wide showcase to the poster reel, select a title and save it locally](docs/home.gif)
 
-Use **Original home** for native widgets and account controls. Turn off **Open poster home by default** to start in the regular MAL layout. [Watch the home preview in full resolution](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.0.0/Home-preview.mp4).
+Use **Original home** for native widgets and account controls. Turn off **Open poster home by default** to start in the regular MAL layout. [Watch the home preview in full resolution](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.1.0/Home-preview.mp4).
 
 ## Browse an anime list
 
 ![Watch progress fills, then the cover cracks beneath the pointer, separates into shards and comes back together.](docs/hover.gif)
 
-Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.0.0/Hover-preview.mp4)
+Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.1.0/Hover-preview.mp4)
 
 **Prefer just the reflection?** Turn off **Glass shatter on hover** in the sliders menu. You can also turn off **Floating runes** separately. If your system requests reduced motion, choose **Enable gallery effects** to opt in for this gallery.
 
@@ -177,7 +205,11 @@ English is the default. Titles use the English name when available, with the ori
 
 ## Privacy and compatibility
 
-The gallery runs on the MAL homepage, profile roots and anime lists. It loads images from MAL’s CDN. The toolbar shortcut opens a dedicated MAL URL and follows the account link in the site header. No cookie permission is needed.
+The gallery runs on the MAL homepage, profile roots, anime lists, anime titles, seasons, top anime, characters and supported voice actor pages. It loads images from MAL’s CDN. The toolbar shortcut opens a dedicated MAL URL and follows the account link in the site header. No cookie permission is needed.
+
+The gallery reads MAL’s existing page and uses structured metadata when available. It requests the additional cast, episode or video page only when you ask. Playing a trailer embeds YouTube’s privacy-enhanced player, which connects to YouTube. No player is loaded before that. The gallery may keep a scroll position and numeric filter indexes in the current history entry. It does not save the typed filter there.
+
+Unexpected pages, unsupported subpages, login screens and forms stay in the original layout. Some sections may be unavailable if MAL changes its markup. Use **Original page** for full biographies, edits, reviews and other site features.
 
 Home and profile pages use MAL’s account menu to identify the signed-in user. **Use my MAL watchlist** lets home and your own profile read your anime list. Automatic comparison on another profile requests both lists and your MAL profile for shared favorites. You can turn these features off independently. On an anime list, the extra lookup runs when you choose **Compare**. Gallery data requests stay on MAL and use your existing access. Lists load in pages and comparisons run in memory. Missing or incomplete data does not produce a match percentage.
 
@@ -189,6 +221,6 @@ It never edits your list or grants access to private lists. Manga lists are outs
 
 ## Development
 
-The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs` and `node test/portal.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
+The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs` and `node test/anime.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
 
 MAL Poster Gallery is an independent project unaffiliated with MyAnimeList.
