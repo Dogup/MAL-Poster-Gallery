@@ -571,6 +571,23 @@ async function run(){
     await click('#stage-heart');await loc('.slide[data-distance="0"].gilded').waitFor();
     assert.equal(await loc('.summoning').count(),0);
     console.log('OK · summon on add, remove, undo, switch cover and reduced motion');
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    // Transfer implicit touch capture from the artwork to the reel itself.
+    await p.setViewportSize({width:390,height:780});
+    await p.goto(base);await count(24);await click('#mode');
+    await loc('.slide[data-distance="0"] .art.ready').waitFor();
+    const session=await p.context().newCDPSession(p);
+    const bounds=await reel.boundingBox();
+    for (let i=0;i<=9;i++) {
+      const x=bounds.x+bounds.width*(.86-i*.093),y=bounds.y+bounds.height*.45;
+      await session.send('Input.dispatchTouchEvent',{type:i?'touchMove':'touchStart',touchPoints:[{x,y}]});
+      await p.waitForTimeout(24);
+    }
+    await p.waitForTimeout(190);
+    assert.equal(await idAtCenter(),2);
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await stopped();await session.detach();
+    await p.setViewportSize({width:1280,height:800});
     html=markup([
       {...row(11),anime_popularity:1801,anime_score_val:7.8,score:10},
       {...row(12),anime_popularity:20,anime_score_val:8.7,score:6},

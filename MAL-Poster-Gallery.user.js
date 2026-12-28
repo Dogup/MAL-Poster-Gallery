@@ -1905,7 +1905,8 @@
   },true);
   window.addEventListener('pointerup',releaseDial,true);
   window.addEventListener('pointercancel',stopDial,true);
-  reel.addEventListener('lostpointercapture',e=>{if(dial?.pointer===e.pointerId) stopDial();});
+  // A child image loses its implicit touch capture when the reel takes over.
+  reel.addEventListener('lostpointercapture',e=>{if (e.target===reel && dial?.pointer===e.pointerId) stopDial();});
   for (const event of ['blur','resize']) window.addEventListener(event,stopDial);
   document.addEventListener('visibilitychange',stopDial);
   function showStage(turning=false) {
