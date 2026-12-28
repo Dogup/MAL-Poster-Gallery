@@ -6,13 +6,28 @@
 
 ![Watch progress fills, then the cover cracks beneath the pointer, separates into shards and comes back together.](docs/hover.gif)
 
-Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.7.0/Hover-preview.mp4)
+Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v1.8.0/Hover-preview.mp4)
 
 **Prefer just the reflection?** Turn off **Glass shatter on hover** in the sliders menu. You can also turn off **Floating runes** separately. If your system requests reduced motion, choose **Enable gallery effects** to opt in for this gallery.
 
 ![Gallery of ten anime covers. Hovering over Aldnoah.Zero shows a MAL score of 7.38, the viewer’s 9/10 and progress of 8 out of 12 episodes.](docs/gallery.jpg)
 
 Want to see which shows a friend liked more than the MAL average? Open **Sort and filter** and choose **List owner’s score**. Hover over a poster to compare the scores, or press **Tab** to browse with the keyboard. Click a cover to open its anime page in a new tab.
+
+## Compare with a friend
+
+Open a friend’s anime list and select **Compare** (two overlapping circles). If MAL can’t identify your account, enter your MAL username. No password is needed. The gallery compares both full lists, even if you opened a specific watch status.
+
+![Demo comparison showing a 63% match across eight ratings, scores under each cover and four ways to browse](docs/compare.jpg)
+
+**Taste match** shows how often your ratings agree within one point. In the example, 5 of 8 ratings are that close, so the result rounds to 63%. This is a gallery calculation. It uses personal ratings from 1 to 10, skips missing ratings and waits for at least five titles you both watched and scored.
+
+- **Both watched** includes shows where each of you logged an episode, finished the show or marked a rewatch.
+- **Score gaps** starts with your biggest disagreements. Your score is on the left, the gap in the middle and your friend’s score on the right.
+- **Both loved** collects the shows you both rated 8 or higher.
+- **New to you** shows their 8+ picks that are missing from your list or still untouched in Plan to watch. You can tell which ones you already planned to see.
+
+Try a genre, search, spin the focus reel or roll the dice within any group. The match percentage and tab counts always use the full lists. **Back to list** restores your previous view.
 
 ## Spin the reel and summon a favorite
 
@@ -76,9 +91,11 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.7.0**.
+Choose **one** installation. After installing or updating, refresh a [MyAnimeList](https://myanimelist.net/) anime list. Open the sliders menu to check the running version, **1.8.0**.
 
 ### Automatic updates from GitHub
+
+A userscript manager is a browser extension that installs and updates small scripts for specific websites. Choose one manager for the script version. The extension ZIP works on its own.
 
 1. If you use the ZIP, go to **Sort and filter → Favorites backup → Save file** before disabling the extension. Keep the file private.
 2. Install a userscript manager such as [Violentmonkey for Firefox](https://addons.mozilla.org/firefox/addon/violentmonkey/) or [Tampermonkey](https://www.tampermonkey.net/).
@@ -128,6 +145,8 @@ English is the default. Titles use the English name when available, with the ori
 ## Privacy and compatibility
 
 The gallery runs on MAL anime list pages. It starts as the page is being parsed, requests additional entries from MAL for long lists and loads covers from MAL’s CDN. The toolbar shortcut opens a dedicated MAL homepage URL and follows the account link in the site header. It does not request cookie access or save the account name.
+
+Only when you choose **Compare** does the gallery look up your session in the MAL homepage header and request your list from MAL. It compares the entries in memory and does not store the comparison or send it to an external service. A blocked, empty or incomplete comparison list produces a prompt instead of guesses.
 
 Favorites belong to the browser profile, across lists and MAL logins. The extension saves anime metadata and the time you added each favorite in local extension storage. It does not save the list owner’s identity, score or watch progress. The userscript instead stores favorites in the site’s local storage, which is accessible to scripts on that origin. Both versions keep language and motion preferences in site storage. Similarity matching runs on the loaded list without an extra service. Use a backup file to move favorites manually between the two versions. There is no separate backend, analytics or cloud sync.
 

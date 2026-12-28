@@ -45,6 +45,101 @@ async function run(){
     });
     const loc=s=>p.locator(s), click=s=>loc(s).click();
     const count=n=>loc('.count').filter({hasText:n+' anime'}).waitFor({state:'attached'});
+    {
+      // The list owner in the page is NOT the visitor. Never fetch a second list on page load.
+      const friend=[9,10,8,9,6,8,9,10,7,9,9,8,8,9,0].map((score,i)=>({
+        ...row(i+1),score,status:2,num_watched_episodes:12
+      }));
+      const mine=[8,6,8,7,7,0].map((score,i)=>({...row(i+1),score,status:2}));
+      const second=[
+        {...row(7),status:6,num_watched_episodes:0,score:4},
+        {...row(10),status:4,num_watched_episodes:0},
+        {...row(11),status:3,num_watched_episodes:0},
+        {...row(12),status:1,num_watched_episodes:0},
+        {...row(14),status:1,num_watched_episodes:3,score:0}
+      ];
+      const remote=[...mine,...Array.from({length:294},(_,i)=>row(100+i)),...second];
+      const requests=[];
+      let result=n=>({json:remote.slice(n,n+300)});
+      const endpoint='https://myanimelist.net/animelist/Reader/load.json*';
+      await p.route(endpoint,async route=>{
+        const u=new URL(route.request().url());
+        assert.equal(u.searchParams.get('status'),'7');
+        const n=+u.searchParams.get('offset');
+        requests.push(n);
+        await route.fulfill(await result(n));
+      });
+      let header='<a class="header-profile-link" href="/profile/Reader"></a>';
+      await p.route('https://myanimelist.net/',r=>r.fulfill({contentType:'text/html',body:header}));
+      html=markup(friend);
+      await p.goto(base);await count(15);
+      assert.deepEqual(requests,[]);
+      await click('#compare');
+      await loc('#duet').waitFor();
+      assert.deepEqual(requests,[0,300]);
+      const group=async (name,ids)=>{
+        await click('#duet [data-group="'+name+'"]');
+        assert.deepEqual(await loc('.tile').evaluateAll(nodes=>nodes.map(n=>+n.dataset.id)),ids);
+      };
+      assert.equal(await loc('#affinity').textContent(),'60%');
+      assert.equal(await loc('.tile').count(),7);
+      await group('gaps',[2,4,1,5]);
+      assert.match(await loc('.pair').first().textContent(),/6.*4.*10/);
+      await click('#mode');assert.match(await loc('#caption .pair').textContent(),/6.*4.*10/);
+      await click('#mode'); await group('loved',[1,3]);
+      await group('picks',[8,7,13]);
+      assert.match(await loc('.pair').nth(1).textContent(),/Plan to watch/);
+      assert.doesNotMatch(await loc('.pair').nth(1).textContent(),/Δ/);
+      await click('#options');await loc('#sort').selectOption('native');
+      assert.deepEqual(await loc('.tile').evaluateAll(nodes=>nodes.map(n=>+n.dataset.id)),[7,8,13]);
+      await click('#options');
+      await click('#saved');await click('#return');
+      assert.equal(await loc('.pair').count(),3);
+      await click('#return');assert.equal(await loc('.tile').count(),15);
+      html=markup(friend.map((r,i)=>i===5?{...r,score:11}:r));
+      await p.goto(base);await count(15);
+      result=()=>({json:mine.map((r,i)=>i===4?{...r,score:11}:r)});
+      await click('#compare');await loc('#duet').waitFor();
+      assert.equal(await loc('#affinity').textContent(),'—');
+      assert.match(await loc('#duet-detail').textContent(),/4 titles/);
+      assert.equal(await loc('.tile[data-id="6"] .personal').count(),0);
+      await loc('.tile:first-child .poster').hover();
+      await click('.tile:first-child .similar');
+      await click('#related-back');
+      assert.equal(await loc('.pair').count(),6);
+      await p.keyboard.press('Escape');await loc('#duet').waitFor({state:'hidden'});
+      header='<a class="header-profile-link" href="/profile/TEST_user"></a>';
+      await click('#compare');
+      await p.getByText(/This is your list/).waitFor();
+      await click('#compare-cancel');
+      header='<a href="/profile/Reader">Not the session menu</a>';
+      await click('#compare');await loc('#reader').waitFor();
+      const last=requests.length;
+      await loc('#reader').fill('../Reader');await click('#compare-run');
+      assert.equal(requests.length,last);
+      await loc('#reader').fill('Reader');
+      for (const bad of [{status:403,body:''},{json:[]},{json:[{anime_id:1}]}]) {
+        result=()=>bad;await click('#compare-run');await loc('#reader').waitFor();
+        assert.match(await loc('#compare-message').textContent(),/full list/);
+        assert(await loc('#duet').isHidden());
+      }
+      result=n=>n?{status:503,body:''}:{json:remote.slice(0,300)};
+      await click('#compare-run');await loc('#reader').waitFor();
+      assert(await loc('#duet').isHidden());
+      assert.deepEqual(requests.slice(-2),[0,300]);
+      let release;
+      const delayed=new Promise(resolve=>{release=resolve;});
+      result=()=>delayed;
+      await Promise.all([p.waitForRequest(endpoint),click('#compare-run')]);
+      await p.keyboard.press('Escape');release({json:mine});
+      await click('#saved');await click('#return');
+      assert(await loc('#duet').isHidden() && await loc('#compare-form').isHidden());
+      console.log('OK · too few ratings, invalid score, self, manual name, blocked, partial and cancelled comparison');
+      await p.unroute('https://myanimelist.net/');
+      await p.unroute(endpoint);
+      console.log('OK · two complete lists, score agreement, gaps, watch evidence, plans and return');
+    }
+    html=markup(first);
     await p.goto(base); await count(301); assert.deepEqual(calls,[300]);
     assert.equal(await loc('#sort').inputValue(),'score');
     assert.equal(await loc('#language').inputValue(),'en');

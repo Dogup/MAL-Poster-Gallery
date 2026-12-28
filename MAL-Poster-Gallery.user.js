@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Browse anime posters, save favorites and find similar shows on any MyAnimeList list you can view.
-// @version      1.7.0
+// @version      1.8.0
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -70,7 +70,7 @@
   const params = new URLSearchParams(location.search);
   const status = Number(params.get('status'));
   const states = [7,1,2,3,4,6];
-  const defaults = { saved:false, seed:null, tab:7, sort:'score', query:'', genre:'', type:'', length:'', discover:'', focus:false, index:0 };
+  const defaults = { duet:null, group:'both', saved:false, seed:null, tab:7, sort:'score', query:'', genre:'', type:'', length:'', discover:'', focus:false, index:0 };
   const state = { ...defaults, tab:states.includes(status) ? status : 7, large:false };
   const genreNames = {
     Action:'Aksiyon', Adventure:'Macera', 'Award Winning':'Ödüllü', Comedy:'Komedi',
@@ -87,7 +87,7 @@
     popular:(a,b)=>b.members-a.members, saved:(a,b)=>b.savedAt-a.savedAt,
     score:(a,b) => b.mal-a.mal, personal:(a,b) => b.score-a.score || b.mal-a.mal,
     name:(a,b) => collator.compare(a.title,b.title), recent:(a,b) => b.updated-a.updated,
-    year:(a,b) => b.year-a.year, native:() => 0
+    year:(a,b) => b.year-a.year, native:(a,b) => (a.peer?.order ?? 0)-(b.peer?.order ?? 0)
   };
 
   function covers(path) {
@@ -136,22 +136,37 @@
     skipped+=rows.length-batch.length;
     offset += rows.length;
   }
-  async function page() {
-    const url = new URL('/animelist/'+match[1]+'/load.json',location.origin);
-    url.searchParams.set('offset', String(offset));
+  function listURL(name,start) {
+    const url=new URL('/animelist/'+name+'/load.json',location.origin);
+    url.searchParams.set('offset',String(start));
     url.searchParams.set('status','7');
-    const controller = new AbortController();
-    const timer = setTimeout(()=>controller.abort(),18000);
-    try {
-      const r = await fetch(url.href,{credentials:'same-origin', redirect:'error', signal:controller.signal});
-      if (!r.ok) throw new Error('List request failed');
-      const rows = await r.json();
-      add(rows);
-      return rows.length;
-    } finally { clearTimeout(timer); }
+    return url.href;
   }
-  async function loadMore() {
-    if (loading) return;
+  async function requestMAL(url,signal,format='json') {
+    const controller=new AbortController();
+    const cancel=()=>controller.abort();
+    const timer=setTimeout(cancel,18000);
+    signal?.addEventListener('abort',cancel,{once:true});
+    try {
+      const r=await fetch(url,{credentials:'same-origin',redirect:'error',signal:controller.signal,cache:'no-store'});
+      if (!r.ok) throw new Error('List request failed');
+      return await r[format]();
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort',cancel);
+    }
+  }
+  async function page() {
+    const rows=await requestMAL(listURL(match[1],offset));
+    add(rows);
+    return rows.length;
+  }
+  let listReady;
+  function loadMore() {
+    if (!loading) listReady=finishList();
+    return listReady;
+  }
+  async function finishList() {
     loading=true; partial=false; updateCounts();
     try {
       let length=300;
@@ -198,6 +213,7 @@
   const drawings = {
     similar:'<path d="M15 3H7a2 2 0 0 0-2 2v10m3 4H4a2 2 0 0 1-2-2V8"/><rect x="9" y="7" width="12" height="15" rx="2"/><path d="m15 10 1.3 3.2L19 14.5l-2.7 1.3L15 19l-1.3-3.2-2.7-1.3 2.7-1.3Z" fill="currentColor" stroke="none"/>',
     heart:'<path d="M20.4 5.4a5.5 5.5 0 0 0-7.8 0L12 6l-.6-.6a5.5 5.5 0 0 0-7.8 7.8L12 21.5l8.4-8.3a5.5 5.5 0 0 0 0-7.8Z"/>',
+    compare:'<circle cx="8.5" cy="12" r="7"/><circle cx="15.5" cy="12" r="7"/><path fill="currentColor" stroke="none" d="M12 6Q19 12 12 18Q5 12 12 6"/>',
     chart:'<path d="M4 20V10m8 10V4m8 16v-7" stroke-width="3"/>',
     random:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 7h.1M17 7h.1M12 12h.1M7 17h.1M17 17h.1" stroke-width="3"/>',
     logo:'<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M2 6 Q2 3 4 4 L9 7 Q12 6 15 7 L20 4 Q22 3 22 6 L21 15 Q20 19 12 22 Q4 19 3 15Z M5 10 Q5 15 11 15 Q10 11 5 10 M19 10 Q19 15 13 15 Q14 11 19 10"/>',
@@ -228,6 +244,7 @@
           <div class="tools">
             <button id="saved" aria-pressed="false">${icon('heart')}<span></span></button>
             ${button('random','random',t('Surprise me (R)','Rastgele seç (R)'))}
+            <button id="compare" aria-label="${t('Compare with my list','Listemle karşılaştır')}" title="${t('Compare with my list','Listemle karşılaştır')}" aria-expanded="false">${icon('compare')}<span>${t('Compare','Karşılaştır')}</span></button>
             ${button('insights','chart',t('List stats','Liste istatistikleri'))}
             ${button('find','search',t('Search anime (/)','Anime ara (/)'))}
             ${button('mode','focus',t('Focus view','Odak görünümü'))}
@@ -239,14 +256,14 @@
           <span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 1.7.0</small>
+          <small id="version">MAL Poster Gallery · 1.8.0</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Summon new favorites','Favoriye ekleme animasyonu')}<input id="summon" type="checkbox"></label>
           <label class="size">${t('Floating runes','Uçuşan rünler')}<input id="runes" type="checkbox"></label>
           <label class="size">${t('Dial clicks in focus view','Odak görünümünde tık sesi')}<input id="clicks" type="checkbox"></label>
           <small id="motion-info" hidden>${t('Your system prefers less motion. These switches only affect the gallery.','Sistemde hareket azaltma açık. Bu seçimler yalnızca galeriyi etkiler.')}</small>
-          <label>${t('Sort by','Sıralama')}<select id="sort"><option value="custom" hidden>${t('My order','Özel sıram')}</option><option value="saved" hidden>${t('Recently saved','Son kaydedilen')}</option><option value="score">${t('MAL score','MAL puanı')}</option><option value="popular">${t('Most popular','En popüler')}</option><option value="personal">${t('List owner’s score','Liste sahibinin puanı')}</option><option value="native">${t('List order','Liste sırası')}</option><option value="recent">${t('Recently updated','Son güncellenen')}</option><option value="year">${t('Newest releases','En yeni yapım')}</option><option value="name">${t('Title (A–Z)','Ada göre (A–Z)')}</option></select></label>
+          <label>${t('Sort by','Sıralama')}<select id="sort"><option value="duet" hidden>${t('Comparison order','Karşılaştırma sırası')}</option><option value="custom" hidden>${t('My order','Özel sıram')}</option><option value="saved" hidden>${t('Recently saved','Son kaydedilen')}</option><option value="score">${t('MAL score','MAL puanı')}</option><option value="popular">${t('Most popular','En popüler')}</option><option value="personal">${t('List owner’s score','Liste sahibinin puanı')}</option><option value="native">${t('List order','Liste sırası')}</option><option value="recent">${t('Recently updated','Son güncellenen')}</option><option value="year">${t('Newest releases','En yeni yapım')}</option><option value="name">${t('Title (A–Z)','Ada göre (A–Z)')}</option></select></label>
           <label id="discover-setting">${t('Discover','Keşfet')}<select id="discover">
             <option value="">${t('All titles','Tüm yapımlar')}</option>
             <option value="gems">${t('Hidden gems','Saklı hazineler')}</option>
@@ -286,6 +303,12 @@
       </div>
       <div class="note" role="status" hidden><span></span> <button id="retry">${t('Retry','Yeniden dene')}</button></div>
       <div class="toast" hidden><span role="status"></span><button id="undo" aria-keyshortcuts="U" title="${t('Undo (U)','Geri al (U)')}" hidden>${t('Undo','Geri al')}</button></div>
+      <form id="compare-form" hidden>
+        <span id="compare-message" role="status"></span>
+        <input id="reader" aria-label="${t('Your MAL username','MAL kullanıcı adın')}" placeholder="${t('Your MAL username','MAL kullanıcı adın')}" autocomplete="off" spellcheck="false" maxlength="32" required>
+        <button id="compare-run" type="submit">${t('Compare','Karşılaştır')}</button>
+        ${button('compare-cancel','close',t('Cancel comparison','Karşılaştırmayı iptal et'))}
+      </form>
       <div id="related" hidden>
         <button id="related-back">${icon('left')}<span></span></button>
         <div class="seed"></div>
@@ -293,6 +316,14 @@
       </div>
       <div id="filters" hidden></div>
       <div id="scroll" tabindex="-1">
+      <section id="duet" hidden aria-label="${t('List comparison','Liste karşılaştırması')}">
+        <div id="duet-head" role="status">
+          <strong id="affinity"></strong>
+          <div><b id="duet-title"></b><div id="duet-detail"></div></div>
+        </div>
+        <div id="duet-groups"></div>
+        <div id="duet-hint"></div>
+      </section>
         <section id="showcase" hidden>
           <div class="backdrop" aria-hidden="true"></div>
           <div class="feature">
@@ -336,6 +367,7 @@
   const similarOption=make('option','',t('Closest match','En benzer'));
   similarOption.value='match';
   $('#sort').prepend(similarOption);
+  $('#sort option[value="duet"]').disabled=true;
   const filterKeys=['genre','type','length','discover'];
   const tabs = new Map();
   for (const n of states) {
@@ -347,6 +379,170 @@
     $('#status-select').append(option);
     tabs.set(n,tab);
   }
+  // Compare only on request. A list page often links to its owner instead of
+  // the visitor, so only trust the session menu on MAL's own home page.
+  const compareButton=$('#compare'), prompt=$('#compare-form'), username=$('#reader');
+  const groupLabels={
+    both:t('Both watched','Ortak izlenenler'), gaps:t('Score gaps','Puan farkları'),
+    loved:t('Both loved','Ortak 8+'), picks:t('New to you','Senin için')
+  };
+  let lookup=null;
+  const scoreOf=row=>Number.isInteger(row?.score) && row.score>=1 && row.score<=10 ? row.score : 0;
+  const seen=row=>!!row && (row.watched>0 || row.status===2 || row.again);
+  function compareLists(name,mine) {
+    let rated=0,close=0,order=0;
+    const groups={both:[],gaps:[],loved:[],picks:[]};
+    for (const row of items.values()) {
+      if (!seen(row)) continue;
+      const other=mine.get(row.id);
+      const theirs=scoreOf(row), yours=scoreOf(other);
+      // Retain the MAL position independently of the ranking within each group.
+      const pair={...row,score:theirs,peer:{score:seen(other)?yours:0,planned:other?.status===6,order:order++}};
+      if (seen(other)) {
+        groups.both.push(pair);
+        if (!theirs || !yours) continue;
+        const gap=Math.abs(theirs-yours);
+        rated++;
+        if (gap<=1) close++;
+        if (gap) groups.gaps.push(pair);
+        if (Math.min(theirs,yours)>=8) groups.loved.push(pair);
+      } else if (theirs>=8 && (!other || other.status===6)) {
+        groups.picks.push(pair);
+      }
+    }
+    const delta=r=>Math.abs(r.score-r.peer.score);
+    const mutual=(a,b)=>(b.score+b.peer.score)-(a.score+a.peer.score) || compare.score(a,b);
+    groups.both.sort(mutual);
+    groups.gaps.sort((a,b)=>delta(b)-delta(a) || compare.personal(a,b));
+    groups.loved.sort(mutual);
+    groups.picks.sort(compare.personal);
+    return {name,groups,rated,close};
+  }
+  async function visitor(signal) {
+    if (document.querySelector('.header-menu .header-info a[href*="/login.php"]')) return '';
+    const html=await requestMAL('/',signal,'text');
+    // Keep the document inert. No scripts, images or links are mounted.
+    const template=document.createElement('template');
+    template.innerHTML=html;
+    for (const a of template.content.querySelectorAll('a.header-profile-link[href], .header-profile a[href], #header-profile-dropdown a[href]')) {
+      let url;
+      try { url=new URL(a.getAttribute('href'),location.origin); } catch { continue; }
+      const found=url.pathname.match(/^\/profile\/([A-Za-z0-9_-]+)\/?$/);
+      if (url.origin===location.origin && found) return found[1];
+    }
+    return '';
+  }
+  async function readPeer(name,signal) {
+    const rows=new Map();
+    for (let start=0; ; ) {
+      const page=await requestMAL(listURL(name,start),signal);
+      if (!Array.isArray(page) || (!start && !page.length)) throw new Error('Unavailable list');
+      for (const entry of page) {
+        const id=Number(entry?.anime_id), status=Number(entry?.status);
+        const watched=Number(entry?.num_watched_episodes);
+        if (!Number.isSafeInteger(id) || id<=0 || rows.has(id) || ![1,2,3,4,6].includes(status) ||
+            !Number.isSafeInteger(watched) || watched<0 || entry.num_watched_episodes==null) throw new Error('Incomplete list');
+        rows.set(id,{status,watched,score:Number(entry.score),again:!!Number(entry.is_rewatching)});
+      }
+      if (page.length<300) return rows;
+      start+=page.length;
+    }
+  }
+  function closeLookup() {
+    lookup?.abort();
+    lookup=null;
+    prompt.hidden=true;
+    username.value='';
+    compareButton.setAttribute('aria-expanded',String(!!state.duet));
+  }
+  function askReader(text,editable=true) {
+    prompt.hidden=false;
+    compareButton.setAttribute('aria-expanded','true');
+    $('#compare-message').textContent=text;
+    username.hidden=$('#compare-run').hidden=!editable;
+    if (editable) {username.focus();username.select();}
+  }
+  async function beginComparison(manual='') {
+    options(false);showStats(false);
+    lookup?.abort();
+    const task=lookup=new AbortController();
+    if (loading) {
+      askReader(t('Finishing this list…','Liste yükleniyor…'),false);
+      await listReady;
+      if (task!==lookup) return;
+    }
+    if (partial || skipped) {
+      askReader(t('Load the full list before comparing.','Karşılaştırmadan önce listenin tamamını yükle.'),false);
+      return;
+    }
+    try {
+      askReader(t('Checking your MAL profile…','MAL profiline bakılıyor…'),false);
+      const name=manual || await visitor(task.signal).catch(()=>'');
+      if (task!==lookup) return;
+      if (!/^[A-Za-z0-9_-]+$/.test(name)) {
+        askReader(t('Enter your MAL username to compare lists.','Karşılaştırmak için MAL kullanıcı adını gir.'));
+        return;
+      }
+      if ([match[1],owner].some(s=>s.toLowerCase()===name.toLowerCase())) {
+        askReader(t('This is your list. Open someone else’s list to compare.','Bu senin listen. Karşılaştırmak için başka birinin listesini aç.'),false);
+        return;
+      }
+      username.value=name;
+      askReader(t('Loading your list…','Listen yükleniyor…'),false);
+      const mine=await readPeer(name,task.signal);
+      if (task!==lookup) return;
+      const duet=compareLists(name,mine);
+      closeLookup();
+      openView(null,duet);
+    } catch {
+      if (task===lookup) askReader(t('Couldn’t read the full list. Check the name, privacy settings or connection.','Listenin tamamı okunamadı. Adı, gizlilik ayarlarını veya bağlantını kontrol et.'));
+    }
+  }
+  function drawComparison() {
+    const d=state.duet;
+    $('#duet').hidden=!d;
+    if (!d) {
+      if (!$('#duet-title').textContent) return;
+      $('#duet-title').textContent=$('#duet-detail').textContent=$('#affinity').textContent=$('#duet-hint').textContent='';
+      $('#affinity').style.removeProperty('--portion');
+      for (const btn of root.querySelectorAll('[data-group]')) {
+        btn.removeAttribute('aria-pressed');
+        btn.querySelector('b').textContent='';
+      }
+      return;
+    }
+    const pct=d.rated>=5 ? Math.round(100*d.close/d.rated) : null;
+    $('#affinity').textContent=pct==null?'—':tr?'%'+pct:pct+'%';
+    $('#affinity').style.setProperty('--portion',(pct||0)+'%');
+    $('#duet-title').textContent=t('Taste match','Zevk uyumu')+' · '+d.name+' × '+owner;
+    $('#duet-detail').textContent=pct==null ?
+      t('Both rated '+d.rated+' titles. A match needs at least 5.',d.rated+' ortak puan var. Uyum için en az 5 gerekiyor.') :
+      t(d.close+' of '+d.rated+' ratings within one point',d.rated+' ortak puanın '+d.close+' tanesinde fark en fazla 1');
+    for (const btn of root.querySelectorAll('[data-group]')) {
+      const key=btn.dataset.group;
+      btn.setAttribute('aria-pressed',String(key===state.group));
+      btn.querySelector('b').textContent=fmt.format(d.groups[key].length);
+    }
+    $('#duet-hint').textContent=({
+      both:t('You both watched at least one episode, completed the anime or started a rewatch.','İkiniz de en az bir bölüm izlediniz, bitirdiniz veya tekrar izlemeye başladınız.'),
+      gaps:t('You gave these different ratings.','Farklı puan verdiğiniz animeler.'),
+      loved:t('You both gave these an 8 or higher.','İkinizin de en az 8 puan verdiği animeler.'),
+      picks:owner+t(' gave these an 8 or higher. You haven’t started them yet.',' bu animelere en az 8 verdi. Sen henüz başlamadın.')
+    })[state.group];
+  }
+  function pairScores(row) {
+    const line=make('div','pair');
+    const theirs=scoreOf(row), yours=row.peer.score;
+    const value=state.group==='picks'?(row.peer.planned?labels[6]:t('Not on list','Listende yok')):t('You','Sen')+' '+(yours || '—');
+    const gap=theirs && yours?Math.abs(theirs-yours):null;
+    const chip=make('b','',gap==null?'·':gap?'Δ '+gap:'=');
+    chip.setAttribute('aria-label',gap==null?'':t('Score gap ','Puan farkı ')+gap);
+    const name=make('span','',owner);name.title=owner;
+    const score=make('strong','',theirs || '—');
+    line.append(make('strong','',value),chip,name,score);
+    return line;
+  }
+
   function updateCounts() {
     const counts={7:items.size};
     for (const row of items.values()) counts[row.status]=(counts[row.status]||0)+1;
@@ -414,7 +610,7 @@
       compare.score(a.row,b.row) || compare.name(a.row,b.row));
     return matches.map(match=>match.row);
   }
-  const defaultSort=()=>state.saved?'saved':state.seed?'match':'score';
+  const defaultSort=()=>state.duet?'duet':state.saved?'saved':state.seed?'match':'score';
   // Separate local orders for each MAL list and one shared favorites shelf.
   // Only a deliberate move writes an order. Public list data stays untouched.
   const listLayout={}, shelfLayout={key:'mpg.order.shelf'};
@@ -437,10 +633,11 @@
       state.sort=orderMode(listLayout,state.sort);
     } catch { /* Browsing still works without persistence. */ }
   }
+  const fixedOrder=(view=state)=>!!(view.seed || view.duet);
   function rememberOrder(scope,value) {
     scope.value=value;
     for (const entry of trail) {
-      if (entry.state.seed || entry.state.saved!==(scope===shelfLayout)) continue;
+      if (fixedOrder(entry.state) || entry.state.saved!==(scope===shelfLayout)) continue;
       if (value?.enabled) entry.state.sort='custom';
       else if (entry.state.sort==='custom') entry.state.sort=entry.state.saved?'saved':'score';
     }
@@ -451,7 +648,7 @@
     const value=normalizeOrder(data);
     if (JSON.stringify(scope.value)===JSON.stringify(value)) return;
     rememberOrder(scope,value);
-    if (layout()===scope && !state.seed) {
+    if (layout()===scope && !fixedOrder()) {
       if (value?.enabled) state.sort='custom';
       else if (state.sort==='custom') state.sort=defaultSort();
       refresh();
@@ -475,11 +672,11 @@
       const positions=new Map(ids.map((id,i)=>[id,i]));
       return rows.sort((a,b)=>(positions.get(a.id)??ids.length)-(positions.get(b.id)??ids.length));
     }
-    return sort==='match'?rows:rows.sort(compare[sort]);
+    return sort==='match' || sort==='duet'?rows:rows.sort(compare[sort]);
   }
   function setSort(key) {
     const scope=layout();
-    if (!state.seed && scope.value && scope.value.enabled!==(key==='custom')) {
+    if (!fixedOrder() && scope.value && scope.value.enabled!==(key==='custom')) {
       persistOrder(scope,{...scope.value,enabled:key==='custom'});
     }
     state.sort=key;
@@ -493,11 +690,11 @@
     message(t('Custom order cleared','Özel sıra silindi'),()=>{
       if (scope.value) return;
       persistOrder(scope,previous);
-      if (scope===layout() && !state.seed) {state.sort=oldSort;refresh(true);}
+      if (scope===layout() && !fixedOrder()) {state.sort=oldSort;refresh(true);}
     });
   }
   function movePoster(from,to,keyboard=false) {
-    if (from===to || !shown[from] || !shown[to] || state.seed) return;
+    if (from===to || !shown[from] || !shown[to] || fixedOrder()) return;
     if (!state.saved && (loading || partial || skipped)) {
       message(t('Load the full list before rearranging.','Sıralamadan önce listenin tamamını yükle.'));
       return;
@@ -515,7 +712,7 @@
     const next={enabled:true,ids:all.map(row=>slots.has(row.id)?ids[n++]:row.id)};
     const apply=(value,sort)=>{
       persistOrder(scope,value);
-      if (layout()!==scope || state.seed) return;
+      if (layout()!==scope || fixedOrder()) return;
       state.sort=sort;
       const y=scroller.scrollTop;
       refresh();
@@ -535,8 +732,9 @@
     });
   }
   function refreshControls(total) {
-    $('#order-help').hidden=!!state.seed;
-    const noOrder=!!state.seed || !layout().value;
+    drawComparison();
+    $('#order-help').hidden=fixedOrder();
+    const noOrder=fixedOrder() || !layout().value;
     $('#forget-order').hidden=noOrder;
     for (const opt of root.querySelectorAll('option[value="custom"]')) opt.disabled=opt.hidden=noOrder;
     $('#length').value=state.length;
@@ -567,7 +765,7 @@
       const seed=state.seed;
       const from=trail.at(-1)?.state;
       $('#related-back span').textContent=from?.saved?t('Back to favorites','Favorilere dön'):
-        from?.seed?t('Back','Geri'):t('Back to list','Listeye dön');
+        from?.duet?t('Back to comparison','Karşılaştırmaya dön'):from?.seed?t('Back','Geri'):t('Back to list','Listeye dön');
       const seedTitle=make('strong','',seed.title);
       seedTitle.title=seed.title;
       const text=make('div','');
@@ -581,6 +779,7 @@
     }
   }
   function listRows() {
+    if (state.duet) return state.duet.groups[state.group];
     const all=[...(state.saved?favorites:items).values()];
     // A saved cover may have an older score. Use the public value from this
     // list when present, without copying any watch history to the shelf.
@@ -626,6 +825,14 @@
     if (state.seed && !rows.length && !loading) {
       $('.empty h2').textContent=t('No shared genres','Ortak tür bulunamadı');
       $('.empty p').textContent=t('Try another poster or open a different list.','Başka bir afiş veya liste dene.');
+    } else if (state.duet && !rows.length) {
+      $('.empty h2').textContent=({
+        both:t('No shared watches yet','Ortak izlenen anime yok'),
+        loved:t('No shared 8+ ratings yet','İkinizin de en az 8 verdiği anime yok'),
+        gaps:t('No score gaps to show','Gösterilecek puan farkı yok'),
+        picks:t('No new picks at 8 or above','8 ve üzeri yeni öneri yok')
+      })[state.group];
+      $('.empty p').textContent=t('Try another comparison tab.','Başka bir karşılaştırma sekmesini dene.');
     } else if (state.saved) {
       $('.empty h2').textContent=rows.length?t('No matches','Eşleşen anime yok'):t('No favorites yet','Henüz favori yok');
       if (!rows.length) $('.empty p').textContent=t('Select the heart on a poster to save it here.','Buraya eklemek için afişteki kalbe dokun.');
@@ -878,25 +1085,30 @@
   }
   function syncView() {
     options(false); showStats(false);
+    closeLookup();
+    compareButton.hidden=!!state.saved || !!state.seed;
     for (const opt of $('#sort').options) {
-      opt.hidden=opt.value==='match'?!state.seed:opt.value==='saved'?!state.saved:state.saved && ['native','personal','recent'].includes(opt.value);
+      opt.hidden=opt.value==='duet'?!state.duet:opt.value==='match'?!state.seed:opt.value==='saved'?!state.saved:state.saved && ['native','personal','recent'].includes(opt.value);
       opt.disabled=opt.hidden;
     }
     for (const opt of root.querySelectorAll('#length option[value="left"],#length option[value="final"]')) {
       opt.disabled=opt.hidden=state.saved;
     }
-    $('#status-select').hidden=state.saved; $('nav').hidden=state.saved; $('#return').hidden=!state.saved;
-    $('#return').lastChild.textContent=trail.at(-1)?.state.seed?t('Back to matches','Eşleşmelere dön'):t('Back to list','Listeye dön');
+    const hideStatus=state.saved || !!state.duet;
+    $('#status-select').hidden=hideStatus; $('nav').hidden=hideStatus; $('#return').hidden=!hideStatus;
+    $('#return').lastChild.textContent=trail.at(-1)?.state.duet?t('Back to comparison','Karşılaştırmaya dön'):trail.at(-1)?.state.seed?t('Back to matches','Eşleşmelere dön'):t('Back to list','Listeye dön');
     $('#find').setAttribute('aria-expanded',String(!search.hidden));
     input.value=state.query; $('#large').checked=state.large;
     paintFavorites(); refresh(true);
   }
-  function openView(seed=null) {
+  function openView(seed=null,duet=null) {
     if (seed && (!seed.rawGenres.length || state.seed)) return;
     const current=shown[state.index]?.id;
     trail.push({state:{...state},view:viewport(),current,feature:shown[featureIndex]?.id,
       searching:!search.hidden,control:root.activeElement?.id});
-    Object.assign(state,defaults,{saved:!seed,seed,sort:seed?'match':orderMode(shelfLayout,'saved')});
+    Object.assign(state,defaults,{duet,saved:!seed && !duet,seed,
+      group:duet && !duet.groups.both.length && duet.groups.picks.length?'picks':'both',
+      sort:duet?'duet':seed?'match':orderMode(shelfLayout,'saved')});
     search.hidden=true;
     syncView();
     (seed?$('#related-back'):$('#return')).focus({preventScroll:true});
@@ -1575,13 +1787,17 @@
     similar.innerHTML=icon('similar');
     similarButton(similar,row);
     tile.append(a,heart,similar);
+    if (state.seed || state.duet) {
+      const name=link(row,'match-title');
+      name.textContent=row.title; name.title=row.title; name.tabIndex=-1;
+      tile.append(name);
+    }
+    if (state.duet) tile.append(pairScores(row));
     if (state.seed) {
       const reason=make('div','shared');
       reason.innerHTML=icon('similar');
       reason.append(make('span','',shared(row).join(' · ')));
-      const name=link(row,'match-title');
-      name.textContent=row.title; name.title=row.title; name.tabIndex=-1;
-      tile.append(name,reason);
+      tile.append(reason);
     }
     return tile;
   }
@@ -1627,6 +1843,7 @@
     if (state.focus && shown.length) { showStage(); scroller.scrollTop=0; }
     else {
       $('#reel').replaceChildren();
+      $('#caption').replaceChildren();
       do { more(reuse); } while (!reset && limit<Math.min(previous,shown.length));
       scroller.scrollTop=y;
       requestAnimationFrame(fillViewport);
@@ -1962,11 +2179,12 @@
     star.append(row.mal?row.mal.toFixed(2):'—');
     meta.append(star,[row.type,row.year || '',row.episodes?row.episodes+t(row.episodes===1?' episode':' episodes',' bölüm'):'',row.genres.slice(0,3).join(' · ')].filter(Boolean).join('　·　'));
     const title=link(row,'cinename'); title.textContent=row.title;
-    const watching=[row.again?t('Rewatching','Tekrar izleniyor'):labels[row.status],row.watched+' / '+(row.episodes || '?')+t(row.episodes===1?' episode':' episodes',' bölüm'),row.score?owner+'　'+row.score+'/10':''];
+    const watching=[row.again?t('Rewatching','Tekrar izleniyor'):labels[row.status],row.watched+' / '+(row.episodes || '?')+t(row.episodes===1?' episode':' episodes',' bölüm'),row.score && !state.duet?owner+'　'+row.score+'/10':''];
     const sub=row.savedAt?t('My favorites','Favorilerim'):watching.filter(Boolean).join('　·　');
     const statusLine=make('div','watching',sub);
     if (finished(row)) statusLine.prepend(laurel());
     caption.replaceChildren(meta,title,statusLine);
+    if (state.duet) caption.append(pairScores(row));
     if (state.discover) caption.append(make('div','discovery-note',discoveryNote(row)));
     if (state.seed) caption.append(make('div','match-note',t('Shared genres','Ortak türler')+' · '+shared(row).join(' · ')));
     similarButton($('#stage-similar'),row);
@@ -2016,12 +2234,12 @@
     $('#options').setAttribute('aria-expanded',String(open));
   }
   function resetAll() {
-    if (!state.seed && state.sort==='custom') persistOrder(layout(),{...layout().value,enabled:false});
+    if (!fixedOrder() && state.sort==='custom') persistOrder(layout(),{...layout().value,enabled:false});
     Object.assign(state,{tab:7,query:'',sort:defaultSort(),genre:'',type:'',length:'',discover:'',large:false});
     input.value=''; $('#large').checked=false; $('#sort').value=state.sort;
     options(false); search.hidden=true; $('#find').setAttribute('aria-expanded','false');
     refresh(true);
-    (state.saved?$('#saved'):$('#status-select').getClientRects().length?$('#status-select'):tabs.get(7)).focus();
+    (state.duet?$('#return'):state.saved?$('#saved'):$('#status-select').getClientRects().length?$('#status-select'):tabs.get(7)).focus();
   }
   // Start only after a real mouse drag. Taps, middle clicks and the poster
   // buttons keep their native behavior. The grid itself never moves mid-drag.
@@ -2083,7 +2301,7 @@
     suppressClick=false;
     if (!e.isPrimary || e.pointerType!=='mouse' || e.button!==0 || e.altKey || e.ctrlKey || e.metaKey) return;
     const tile=e.target.closest('.poster')?.closest('.tile');
-    if (!tile || state.seed || shown.length<2) return;
+    if (!tile || fixedOrder() || shown.length<2) return;
     drag={tile,pointer:e.pointerId,x:e.clientX,y:e.clientY,over:null};
   },true);
   root.addEventListener('click',e=>{
@@ -2122,7 +2340,7 @@
     if (key==='ArrowDown' && Math.floor(i/columns)<Math.floor((shown.length-1)/columns)) target=Math.min(target,shown.length-1);
     if (target<0 || target>=shown.length) return;
     while (limit<=target) more();
-    if (reorder && !state.seed) {movePoster(i,target,true);return;}
+    if (reorder && !fixedOrder()) {movePoster(i,target,true);return;}
     const poster=grid.children[target].querySelector('.poster');
     poster.focus({preventScroll:true});
     poster.scrollIntoView({block:'nearest'});
@@ -2141,11 +2359,12 @@
     const tile=root.activeElement?.closest('.tile');
     const index=state.focus?state.index:tile?Number(tile.dataset.index):active?state.index:state.saved?featureIndex:-1;
     if (e.key==='Escape') {
-      if (!stats.hidden) { showStats(false); $('#insights').focus(); }
+      if (!prompt.hidden) { closeLookup(); compareButton.focus(); }
+      else if (!stats.hidden) { showStats(false); $('#insights').focus(); }
       else if (!panel.hidden) { options(false); $('#options').focus(); }
       else if (!search.hidden && (!state.focus || tag==='INPUT')) searchBox(false);
       else if (state.focus) switchView();
-      else if (state.seed) goBack();
+      else if (fixedOrder()) goBack();
       else if (active) { hideActive(); }
       else if (state.saved) goBack();
       else return;
@@ -2206,10 +2425,11 @@
     document.addEventListener('visibilitychange',endSummon);
     scroller.addEventListener('scroll',clearGlass,{passive:true});
     for (const opt of $('#sort').options) {
-      if (['native','personal','recent','match'].includes(opt.value)) continue;
+      if (['native','personal','recent','match','duet'].includes(opt.value)) continue;
       const copy=opt.cloneNode(true);copy.hidden=false;$('#shelf-sort').append(copy);
     }
     similarOption.hidden=similarOption.disabled=true;
+    window.addEventListener('pagehide',closeLookup);
     $('#forget-order').onclick=forgetOrder;
     $('#shelf-sort').onchange=e=>setSort(e.target.value);
     $('#sort').onchange=e=>setSort(e.target.value);
@@ -2233,8 +2453,26 @@
       }
     };
     $('#status-select').onchange=e=>{state.tab=Number(e.target.value);refresh(true);};
+    compareButton.onclick=()=>{
+      if (state.duet) goBack();
+      else if (prompt.hidden) beginComparison();
+      else closeLookup();
+    };
+    prompt.onsubmit=e=>{e.preventDefault();beginComparison(username.value.trim());};
+    $('#compare-cancel').onclick=()=>{closeLookup();compareButton.focus();};
+    for (const [group,label] of Object.entries(groupLabels)) {
+      const btn=make('button','tab',label);
+      btn.dataset.group=group;
+      btn.append(make('b',''));
+      btn.onclick=()=>{
+        state.group=group;
+        state.sort='duet';
+        refresh(true);
+      };
+      $('#duet-groups').append(btn);
+    }
     $('#saved').onclick=switchSaved;
-    $('#return').onclick=switchSaved;
+    $('#return').onclick=goBack;
     $('#random').onclick=surprise;
     $('#insights').onclick=()=>showStats(stats.hidden);
     $('#feature-prev').onclick=()=>stepFeature(-1);
@@ -2252,9 +2490,9 @@
       el.onchange=()=>{state[key]=key==='large'?el.checked:el.value;refresh(true);};
     }
     for (const el of root.querySelectorAll('.reset')) el.onclick=resetAll;
-    $('#mal').onclick=()=>{requested=false;syncVisibility();};
+    $('#mal').onclick=()=>{closeLookup();requested=false;syncVisibility();};
     $('#resume').onclick=()=>{requested=true;syncVisibility();};
-    $('#retry').onclick=loadMore;
+    $('#retry').onclick=()=>{closeLookup();loadMore();};
     $('#prev').onclick=()=>move(-1);
     $('#next').onclick=()=>move(1);
     scroller.onscroll=fillViewport;
@@ -2828,6 +3066,70 @@
       #stack .art:nth-last-child(2) {transform:translateX(25%) rotate(10deg) scale(.9)}
       .match-title {font-size:14px;margin-top:10px}
       .feature-actions button:not(#feature-similar) {background:#241b14e8;border:1px solid #ffffff30}
+    }
+    #compare {gap:7px;padding:0 10px;font-size:14px;font-weight:600}
+    #compare svg {width:23px;height:23px}
+    #duet,#compare-form {width:calc(100% - 2 * var(--gutter));max-width:2360px;margin:0 auto 10px;padding:13px 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-block:1px solid #ffd0a126;flex:none}
+    #compare-form {font-size:14px}
+    #compare-message {flex:1;min-width:160px;color:#ffe8d4}
+    #reader {padding:9px;border-radius:4px;border:1px solid #ffca9261;background:#18120f;max-width:100%;min-width:0}
+    #compare-run {background:#ffa14f;color:#211409;font-weight:650;border-radius:4px;padding:9px 16px}
+    #compare-run:hover {background:#ffcb91;color:#211409}
+    #compare-cancel {height:39px;min-width:39px}
+    #duet {justify-content:space-between;gap:4px 20px;position:relative}
+    #duet:not([hidden]) ~ .empty {min-height:0;padding:6vh 0}
+    .focus #duet {display:none}
+    #duet-head {display:flex;align-items:center;gap:15px;min-width:0}
+    #affinity {width:66px;aspect-ratio:1;display:grid;place-items:center;flex:none;border-radius:50%;font-size:20px;font-weight:700;letter-spacing:-.04em;color:#ffdaaa;background:radial-gradient(circle closest-side,#291b13 85%,transparent 88%),conic-gradient(#ff9940,#ffda8d var(--portion),#ffffff19 0);box-shadow:0 0 0 3px #201610,0 0 0 4px #ffce8f33}
+    #duet-title {display:block;font-size:clamp(16px,1.34vw,24px);letter-spacing:-.025em;overflow-wrap:anywhere}
+    #duet-detail,#duet-hint {font-size:14px;color:#e4d6ca}
+    #duet-hint {flex-basis:100%;padding-left:81px}
+    #duet-groups {display:flex;flex-wrap:wrap;gap:3px}
+    #duet-groups button {gap:9px;border-radius:4px;padding:0 14px;background:#ffffff0b}
+    #duet-groups button:hover {background:#ffffff1e}
+    #duet-groups b {font-size:13px;font-variant-numeric:tabular-nums;color:#ffc489}
+    #duet-groups [aria-pressed=true] b {color:#54321b}
+    .pair {margin:7px 0 9px;display:flex;align-items:center;gap:5px;font-size:14px;font-variant-numeric:tabular-nums}
+    .pair strong,.pair b {font-weight:650}
+    .pair strong:first-child {color:#a7e8dc}
+    .pair span,.pair strong:last-child {color:#ffbe7e}
+    .pair span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+    .pair b {font-size:12px;color:#f2e4da;white-space:nowrap;background:#fff1;padding:2px 6px;margin:0 1px;border-radius:3px}
+    #caption .pair {justify-content:center;font-size:17px;gap:9px;margin:0;max-width:100%}
+    #duet:not([hidden]) ~ #stage {padding:10px 0 17px}
+    #duet:not([hidden]) ~ #stage #reel {width:min(32vh,31vw,490px)}
+    #duet:not([hidden]) ~ #stage #caption {gap:6px;margin-bottom:14px}
+    @media(max-width:870px) {
+      #duet:not([hidden]) ~ #stage #reel {width:min(59vw,32vh)}
+    }
+    @media(max-width:1150px) {
+      #compare {padding:0}
+      #compare span {display:none}
+    }
+    @media(max-width:1200px) {
+      #duet {gap:13px}
+      #duet-head {flex-basis:100%}
+      #duet-hint {padding-left:0}
+    }
+    @media(max-width:870px) {
+      #duet-groups button {padding:0 9px;font-size:13px;gap:6px}
+      .pair {font-size:13px;gap:4px}
+    }
+    @media(max-width:670px) {
+      #compare {grid-row:2;grid-column:4}
+      .bar:has(#compare:not([hidden])) :is(#status-select,#return) {grid-column:1/4}
+      #duet {gap:10px;padding:12px 0}
+      #duet-groups {display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+      #duet-groups button {padding:0 5px;height:auto;min-height:38px;line-height:1.2}
+      #affinity {width:54px;font-size:17px}
+      #duet-hint,#duet-detail {font-size:13px}
+      #compare-form {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+      #compare-message {grid-column:1/3}
+      #compare-cancel {grid-area:1/3}
+      #reader {grid-column:1/2;width:100%}
+      #compare-run {grid-column:2/4}
+      .pair {flex-wrap:wrap;margin-top:5px;font-size:12px}
+      .pair span {max-width:52%}
     }
     @media(max-height:500px) {
       .panel,#stats {top:0;max-height:98dvh}
