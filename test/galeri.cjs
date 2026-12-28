@@ -21,12 +21,12 @@ async function run(){
     p.setDefaultTimeout(4000);
     p.on('pageerror',e=>errors.push(e.message));
     let html=markup(first), api=offset=>({json:offset===0?first:[row(301)]});
-    await p.route('**/*',r=>{
+    await p.route('**/*',async r=>{
       const u=new URL(r.request().url());
       if (u.pathname.endsWith('/load.json')) {
         const offset=Number(u.searchParams.get('offset'));
         calls.push(offset);
-        return r.fulfill(api(offset));
+        return r.fulfill(await api(offset));
       }
       if(r.request().resourceType()==='document') return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
       return r.abort();
@@ -41,6 +41,8 @@ async function run(){
     await loc('.poster').first().focus();
     await p.keyboard.press('Tab');
     assert(await loc('.tile .like').first().evaluate(el=>el.matches(':focus')));
+    await p.keyboard.press('Tab');
+    assert(await loc('.tile .similar').first().evaluate(el=>el.matches(':focus')));
     await p.keyboard.press('Tab');
     assert.equal(await loc('.active h2').textContent(),'Story 2');
     await click('#mode');
@@ -140,6 +142,24 @@ async function run(){
     await p.setViewportSize({width:1280,height:800});
     html=markup([{...row(31),anime_title_eng:'',score:9,anime_total_members:12345,anime_title:'Demo One',tags:'never saved'},row(32)]);
     await p.goto(base);await count(2);
+    const card=loc('.poster').first();
+    await card.hover({position:{x:60,y:80}});
+    await loc('.active .sheen').waitFor();
+    const transform=()=>loc('.active .frame').evaluate(el=>el.style.transform);
+    const angle=await transform();
+    assert.match(angle,/perspective/);
+    await card.hover({position:{x:160,y:100}});
+    await p.waitForFunction(old=>document.getElementById('anime-sahne').shadowRoot.querySelector('.active .frame').style.transform!==old,angle);
+    await loc('.poster').nth(1).hover();
+    assert.equal(await loc('.halo').count()<=1,true);
+    assert.equal(await loc('.sheen').count(),1);
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await loc('.sheen').waitFor({state:'detached'});
+    await card.hover();assert.equal(await transform(),'');
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    await click('#options');await loc('#effects').uncheck();await click('#options');
+    await card.hover();assert.equal(await transform(),'');
+    await click('#options');await loc('#effects').check();await click('#options');
     await click('#insights');
     assert.deepEqual(await loc('.metric strong').allTextContents(),['2','12','8.30','9.00']);
     await click('#insights');
@@ -188,6 +208,155 @@ async function run(){
     console.log('OK · stats, favorites, privacy, restore, filtered pick, mobile');
 
 
+    // Saved titles can guide discovery even when they aren't on this list.
+    await click('#options');
+    await Promise.all([p.waitForEvent('framenavigated'),loc('#language').selectOption('en')]);
+    const withGenres=(id,...genres)=>({...row(id),genres:genres.map(name=>({name}))});
+    html=markup([withGenres(40,'Action','Fantasy'),withGenres(41,'Drama')]);
+    await p.goto(base); await count(2);
+    const save=async id=>{await loc('.tile[data-id="'+id+'"] .like').click();};
+    await save(40); await save(41);
+    await loc('#saved span').filter({hasText:'2'}).waitFor({state:'attached'});
+    html=markup([{...withGenres(50,'Fantasy'),anime_score_val:9.9,anime_num_episodes:0},
+      {...withGenres(51,'Action','Fantasy'),anime_score_val:7.2,status:1,num_watched_episodes:10},
+      withGenres(52,'Drama'),{...withGenres(53,'Action'),anime_num_episodes:54},
+      withGenres(54)]);
+    await p.goto(base.replace('test_user','second'));await count(5);
+    await p.setViewportSize({width:1280,height:800});
+    await p.keyboard.press('/');await loc('.search input').fill('Story 52');
+    await click('#saved');await click('#feature-next');
+    assert.equal(await loc('#feature-title').textContent(),'Story 40');
+    await click('#feature-similar');
+    const ids=()=>loc('.tile').evaluateAll(tiles=>tiles.map(t=>+t.dataset.id));
+    assert.deepEqual(await ids(),[51,50,53]);
+    assert.match(await loc('.shared').first().textContent(),/Action.*Fantasy/);
+    await click('#options');await loc('#length').selectOption('left');await click('#options');
+    assert.deepEqual(await ids(),[51]);
+    await click('#insights');assert.equal(await loc('.metric strong').first().textContent(),'1');
+    await click('#random');assert.equal(await loc('.cinename').textContent(),'Story 51');
+    await p.keyboard.press('Escape');
+    await click('#related-back');
+    assert.equal(await loc('#feature-title').textContent(),'Story 40');
+    const stamp=async()=>await worker.evaluate(async()=>(await chrome.storage.local.get('mpg.favorite.40'))['mpg.favorite.40']?.savedAt);
+    const originalTime=await stamp();
+    await save(40);await loc('#undo').waitFor();await click('#undo');
+    await loc('#saved span').filter({hasText:'2'}).waitFor({state:'attached'});
+    assert.equal(await stamp(),originalTime);
+    await click('#return'); assert.equal(await loc('.search input').inputValue(),'Story 52');
+    await click('#clear');
+    await click('#options');await loc('#length').selectOption('short');await click('#options');
+    assert.deepEqual(await ids(),[52,54,51]);
+    await click('#saved');await click('#return');
+    assert.equal(await loc('[data-clear=length] span').textContent(),'1–13 episodes');
+    await click('[data-clear=length]');
+    assert.equal(await loc('.tile').count(),5);
+    await p.setViewportSize({width:320,height:640});
+    await loc('.poster').first().tap();await loc('.tile .similar').first().tap();
+    assert.deepEqual(await ids(),[51]);
+    await click('#related-back');assert.equal(await loc('.tile').count(),5);
+    assert(await loc('.tile[data-id="54"] .similar').isDisabled());
+    html=markup(first);api=()=>({json:[row(301)]});await p.goto(base);await count(301);
+    await p.setViewportSize({width:1280,height:800});
+    await loc('.poster').nth(39).focus();await p.keyboard.press('ArrowRight');
+    assert.equal(await loc('.poster:focus h2').textContent(),'Story 41');
+    await p.keyboard.press('ArrowDown');assert.equal(await loc('.poster:focus h2').textContent(),'Story 46');
+    await p.keyboard.press('s');await loc('#related').waitFor();
+    assert.equal(await loc('.tile[data-id="46"]').count(),0);
+    await p.keyboard.press('Escape');
+    assert.equal(await loc('.poster:focus h2').textContent(),'Story 46');
+    await p.keyboard.press('f');assert.equal(await loc('.cinename').textContent(),'Story 46');
+    assert.equal(await loc('.slide:focus').getAttribute('data-distance'),'0');
+    await p.keyboard.press('s');await p.keyboard.press('Escape');
+    assert.equal(await loc('.slide:focus').getAttribute('data-distance'),'0');
+    console.log('OK · matches across lists, distinct genres, return, length, undo, keyboard, touch');
+
+    const rolls=new Set();
+    for (let i=0;i<12;i++) {
+      await p.keyboard.press('r');rolls.add(await loc('.cinename').textContent());
+    }
+    assert.equal(rolls.size,12);
+    await click('#options');
+    const exported=p.waitForEvent('download');
+    await click('#export');
+    const file=await exported;
+    const data=JSON.parse(require('node:fs').readFileSync(await file.path(),'utf8'));
+    assert.equal(data.records.length,2);
+    assert(data.records.every(r=>!('score' in r || 'status' in r || 'owner' in r)));
+    const send=async(page,records)=>{
+      const fs=require('node:fs');
+      const path=(await file.path())+'-'+require('node:crypto').randomUUID()+'.json';
+      fs.writeFileSync(path,JSON.stringify({...data,records}),{flag:'wx'});
+      try {
+        await page.locator('#transfer small').evaluate(el=>{el.textContent='';});
+        const pick=page.waitForEvent('filechooser');
+        await page.locator('#import').click();
+        await (await pick).setFiles(path);
+        await page.waitForFunction(()=>document.querySelector('#anime-sahne').shadowRoot.querySelector('#transfer small').textContent);
+      } finally { fs.unlinkSync(path); }
+    };
+    await worker.evaluate(()=>chrome.storage.local.remove('mpg.favorite.41'));
+    const extra=data.records[0];
+    for (const invalid of [{...extra,anime_id:999,score:9},{...extra,anime_id:999,anime_image_path:'https://example.org/a'},extra]) {
+      await send(p,[...data.records,invalid]);
+      await loc('#transfer small').filter({hasText:'Nothing changed'}).waitFor({state:'attached'});
+      assert.equal(await worker.evaluate(async()=>!!(await chrome.storage.local.get('mpg.favorite.41'))['mpg.favorite.41']),false);
+    }
+    await send(p,data.records.map(r=>r.anime_id===40?{...r,savedAt:100}:r));
+    await loc('#transfer small').filter({hasText:'added · 1'}).waitFor({state:'attached'});
+    assert.equal(await stamp(),originalTime);
+    await click('#options');
+    // Undo never removes a newer favorite from a different tab.
+    await click('#saved');await save(40);await loc('#undo').waitFor();
+    await worker.evaluate(record=>chrome.storage.local.set({'mpg.favorite.40':record}),
+      {...data.records.find(r=>r.anime_id===40),savedAt:originalTime+100});
+    await p.keyboard.press('u');await loc('.toast').filter({hasText:'Already in favorites'}).waitFor();
+    assert.equal(await stamp(),originalTime+100);
+
+    // Run the standalone script in its own context, without an extension API.
+    const standalone=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
+    try {
+      const tab=await standalone.newPage();
+      tab.setDefaultTimeout(4000);
+      await tab.addInitScript(()=>{
+        const set=Storage.prototype.setItem;
+        window.resetQuota=()=>{Storage.prototype.setItem=set;};
+        let count=0;
+        Storage.prototype.setItem=function(k,v) {
+          if(k.startsWith('mpg.favorite.') && ++count===2) throw new DOMException('Full','QuotaExceededError');
+          return set.call(this,k,v);
+        };
+      });
+      await tab.addInitScript({path:require('node:path').join(ext,'MAL-Poster-Gallery.user.js')});
+      await tab.route('**/*',r=>r.fulfill({contentType:'text/html',body:markup([row(40),row(41)])}));
+      await tab.goto(base);await tab.locator('#options').click();
+      await send(tab,[...data.records,{...extra,anime_id:997,status:1}]);
+      await tab.locator('#transfer small').filter({hasText:'Nothing changed'}).waitFor({state:'attached'});
+      assert.equal(await tab.locator('#saved span').textContent(),'');
+      await send(tab,data.records);
+      await tab.locator('#transfer small').filter({hasText:'so far · 1'}).waitFor({state:'attached'});
+      assert.equal(await tab.locator('#saved span').textContent(),'1');
+      await tab.evaluate(()=>window.resetQuota());
+      await send(tab,data.records);
+      await tab.locator('#transfer small').filter({hasText:'added · 1'}).waitFor({state:'attached'});
+      assert.equal(await tab.locator('#saved span').textContent(),'2');
+      await tab.reload(); await tab.locator('#saved').click();
+      assert.equal(await tab.locator('.tile').count(),2);
+    } finally {await standalone.close();}
+    console.log('OK · no repeated dice, safe backup, merge, cross-tab undo, userscript quota and recovery');
+
+    // A late page sorts five new covers before the first visible row.
+    let finish;
+    const late=new Promise(resolve=>{finish=resolve;});
+    html=markup(first);api=()=>late;
+    await p.goto(base,{waitUntil:'domcontentloaded'});
+    await loc('.poster').first().waitFor();
+    await loc('#scroll').evaluate(el=>{el.scrollTop=1550;});
+    const position=()=>loc('.tile[data-id="26"]').evaluate(el=>el.getBoundingClientRect().top);
+    const before=await position();
+    finish({json:Array.from({length:5},(_,i)=>({...row(301+i),anime_score_val:9.8}))});
+    await count(305);
+    assert(Math.abs(await position()-before)<2,'visible row moved after loading');
+    console.log('OK · scroll anchor after reordering, effects switch and reduced motion');
     assert.deepEqual(errors,[]);
     console.log('OK · classic layout, safe rendering, CDN, empty and private lists, scope');
   } finally {await browser.close();}
