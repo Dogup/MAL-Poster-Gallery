@@ -4,6 +4,25 @@
 
 **[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
+## Try a show without leaving the season
+
+Hover a poster on [Season](https://myanimelist.net/anime/season) or [Top anime](https://myanimelist.net/topanime.php). On a touch screen, tap **•••**. Keyboard users can tab to a poster and close its preview with **Esc**. Choose the title to open the anime.
+
+![Season preview with inline favorites and a second poster](docs/season.gif)
+
+- The preview uses the current page. Season cards can show a synopsis, studio, runtime and episode count. Search by studio or title. Missing details stay blank.
+- Choose **Trailer** to load available promos, **My list** to update your entry, or the heart for a local favorite. **Reviews** and **Discuss** open the conversation for that anime. [Full-size preview](docs/season.jpg) · [Video](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.3.0/Season-preview.mp4)
+
+## Reply or write a review
+
+In a supported MAL forum timeline, choose **Post a reply**, **Reply** or **Quote**. Quotes use a plain-text excerpt without nested quotes or hidden spoilers. You can remove the excerpt, format the message and preview basic BBCode. Closing the editor keeps unsent text in this tab until you leave or refresh the page.
+
+![Reply with a removable quotation and a separate draft](docs/quote.jpg)
+
+Only **Post reply** sends a public message. The gallery rechecks the account, topic and reply target first. If MAL does not confirm the result, check the topic before trying again. The gallery never resends a message on its own.
+
+From an anime or its reviews tab, choose **Write a review**. MAL’s own review form opens inside a themed panel so its rating, spoiler, eligibility and publishing rules still apply. Sign in first. If MAL blocks embedding or does not provide the editor, follow the link to MAL.
+
 ## Update your list without leaving the anime
 
 Open an anime while signed in and choose your list status or **Add to list**. On your own poster grid, use the pencil. Change your status, enter an episode count or tap **+**, and pick a score from 1 to 10. **Clear** removes your score. Reached the final episode? Choose **Mark completed** to change the status too.
@@ -20,11 +39,11 @@ Open **Forums** or **Reviews** from the header. From an anime, go straight to it
 
 ![Review filters and scores for one anime](docs/reviews.jpg)
 
-Choose **Discuss** beside an episode to open its thread when MAL provides one. Find a post on the current page, open tagged spoilers individually and follow the page links. Unmarked spoilers may still appear. Use **Original page** for writing, voting, attachments and full formatting.
+Choose **Discuss** beside an episode to open its thread when MAL provides one. Find a post on the current page, open tagged spoilers individually and follow the page links. Unmarked spoilers may still appear. Use **Original page** for starting a new topic, voting, attachments and full formatting.
 
 ![An episode thread with a closed spoiler](docs/discussion.jpg)
 
-The editor and reading previews use sample account details and example text. Navigation was tested on public MAL pages. List writes were tested with simulated responses only.
+The editor and reading previews use sample account details and example text. Navigation was tested on public MAL pages. List changes, forum posts and review submissions were tested with simulated responses only.
 
 ## From poster to cast
 
@@ -174,7 +193,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.2.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.3.0**.
 
 ### Automatic updates from GitHub
 
@@ -231,13 +250,15 @@ The gallery runs on the MAL homepage, profile roots, anime lists, anime titles, 
 
 The gallery reads MAL’s existing page and uses structured metadata when available. It requests the additional cast, episode or video page only when you ask. Playing a trailer embeds YouTube’s privacy-enhanced player, which connects to YouTube. No player is loaded before that. The gallery may keep a scroll position and numeric filter indexes in the current history entry. It does not save the typed filter there.
 
-Unexpected pages, unsupported subpages, login screens and forms stay in the original layout. Some sections may be unavailable if MAL changes its markup. Use **Original page** for full biographies, advanced edits, posting and other site features.
+Unexpected pages, unsupported subpages, login screens and forms stay in the original layout. Some sections may be unavailable if MAL changes its markup. Use **Original page** for full biographies, advanced edits, moderation and other site features.
 
 Home and profile pages use MAL’s account menu to identify the signed-in user. **Use my MAL watchlist** lets home and your own profile read your anime list. Automatic comparison on another profile requests both lists and your MAL profile for shared favorites. You can turn these features off independently. On an anime list, the extra lookup runs when you choose **Compare**. Gallery data requests stay on MAL and use your existing access. Lists load in pages and comparisons run in memory. Missing or incomplete data does not produce a match percentage.
 
 Favorites belong to the browser profile, across lists and MAL logins. The extension saves anime metadata and the time you added each favorite in local extension storage. It does not save the list owner’s identity, score or watch progress. The userscript instead stores favorites in the site’s local storage, which is accessible to scripts on that origin. Both versions keep language, layout, motion and automatic loading preferences in site storage. Similarity matching runs on the loaded list without an extra service. Use a backup file to move favorites manually between the two versions. There is no separate backend, analytics or cloud sync.
 
 When you arrange posters, the gallery saves the ordered anime IDs and whether the order is active. It uses a hash of the list username as the local key. The extension uses extension storage and the userscript uses MAL site storage. These arrangements are local and are separate from the favorites backup.
+
+Forum drafts stay in page memory. A confirmed forum reply sends your message, topic and reply identifiers, reply count and MAL’s anti-forgery token to MAL. The review panel uses a same-origin MAL frame with its own form. Posting may make your content public.
 
 When you confirm a list edit, the gallery sends the anime ID, status, watched episode count, score and MAL’s anti-forgery token directly to MAL using your current session. It does not store the token or request a password. A failed confirmation never triggers an automatic repeat write. The editor uses MAL’s web controls and may stop working if they change. It does not grant extra access to private lists. Manga lists are outside its scope. If an entry is unreadable or a page fails to load, the gallery shows a warning. If a custom layout causes trouble, [open an issue](https://github.com/Dogup/MAL-Poster-Gallery/issues) with your browser, list style and steps to reproduce. Please leave out personal account details.
 

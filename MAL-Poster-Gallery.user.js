@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      2.2.0
+// @version      2.3.0
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -314,7 +314,7 @@
           <span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 2.2.0</small>
+          <small id="version">MAL Poster Gallery · 2.3.0</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -3232,6 +3232,7 @@
       if (app.hidden || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || root.querySelector('dialog[open]')) return;
       if (e.key==='Escape') {
         e.preventDefault();
+        if (portal?.escape?.()) return;
         if (browse.classList.contains('open')) panel(null,menu);
         else if (!find.hidden || !prefs.hidden) panel(null,find.hidden?settingsButton:searchButton);
         else if (app.querySelector('.duet-results:not([hidden])')) app.querySelector('.duet-results button').click();
@@ -3791,7 +3792,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 2.2.0'));
+    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 2.3.0'));
     return {apply,hidden};
   }
 
@@ -4269,6 +4270,7 @@
         row.mal=score>0&&score<=10?score:0;
         row.images=picture(el.querySelector('img'),'anime');row.rank=rank;
         row.group=info.split(' (')[0].slice(0,18);
+        catalogExtras(row,el,el.querySelector('h3 a[href],.title a[href*="/anime/"]'));
         row.sub=info.match(/^[^)]*\)/)?.[0]?.replace(' (? eps)','') || '';
         rows.push(row);seen.add(row.url);
       }
@@ -4285,7 +4287,7 @@
         row.group=text(el.closest('.seasonal-anime-list')?.querySelector('.anime-header'));
         row.genres=[...el.querySelectorAll('.genre')].map(text).filter(Boolean);
         row.sub=[text(el.querySelector('.info .item')),row.genres.slice(0,2).join(' · ')].filter(Boolean).join(' · ');
-        row.search=fold([row.title,row.group,...row.genres].join(' '));
+        catalogExtras(row,el,el.querySelector('h2 a[href],a.link-title'));
         const score=Number(text(el.querySelector('.js-score,.score-label')));
         row.mal=score>0 && score<=10?score:0;
         rows.push(row);seen.add(row.url);
@@ -4404,12 +4406,269 @@
     article.append(head,body,more);
     return article;
   }
-  function forumMessage(el,id) {
+  // Use MAL's live form inside the gallery. Keep its own eligibility checks,
+  // preview, validation, hidden inputs and submission handler intact.
+  function reviewAction(id,title) {
+    if (!/^[1-9]\d{0,8}$/.test(id)) return null;
+    const path='/myreviews.php?seriesid='+id+'&go=write';
+    const reader=account();
+    const open=action(t('Write a review','İnceleme yaz'),launch,'write-review');
+    let draft='';
+    function launch() {
+      if (root.querySelector('.writing-window')) return;
+      const {dlg}=writingDialog('review-window',title,t('Write a review','İnceleme yaz')+(reader?' / '+reader:''));
+      const note=make('div','post-notice',t('Opening review editor…','İnceleme editörü açılıyor…'));
+      note.setAttribute('role','status');dlg.append(note);
+      const frame=make('iframe','review-form');
+      frame.title=t('MAL review editor','MAL inceleme editörü');
+      frame.setAttribute('sandbox','allow-same-origin allow-scripts allow-forms');
+      frame.hidden=true;
+      const fallback=msg=>{
+        note.textContent=msg;
+        const link=anchor(path,t('Open review editor on MAL ↗','MAL inceleme editörünü aç ↗'),'profile-all');
+        link.target='_blank';link.rel='noopener noreferrer';note.append(' ',link);
+        if (draft && !dlg.querySelector('.review-rescue')) {
+          const copy=make('textarea','review-rescue');copy.value=draft;copy.readOnly=true;
+          copy.setAttribute('aria-label',t('Review draft','İnceleme taslağı'));dlg.append(copy);
+        }
+      };
+      const error=t('Could not verify the review editor.','İnceleme editörü doğrulanamadı.');
+      let loaded=false,submitted=false;
+      const timer=setTimeout(()=>{if(!loaded)fallback(error);},18000);
+      dlg.onclose=()=>{clearTimeout(timer);if(submitted)draft='';dlg.remove();};
+      dlg.showModal();
+      if (!reader) {
+        clearTimeout(timer);note.textContent=t('Sign in to write a review.','İnceleme yazmak için giriş yap.');
+        const login=anchor('/login.php?from='+encodeURIComponent(path),t('Log in','Giriş yap'),'profile-all');
+        note.append(' ',login);return;
+      }
+      frame.onload=()=>{
+        if (!dlg.open) return;
+        frame.hidden=true;
+        try {
+          const doc=frame.contentDocument;
+          if (!doc || doc.location.origin!==location.origin || nativeGate(doc) || account(doc)!==reader)
+            return fallback(t('Check your MAL login.','MAL oturumunu kontrol et.'));
+          const url=new URL(doc.location.href),content=doc.querySelector('#content');
+          if (!content || (!loaded && (url.pathname!=='/myreviews.php' || url.searchParams.get('seriesid')!==String(id))) ||
+              (url.searchParams.has('seriesid') && url.searchParams.get('seriesid')!==String(id))) return fallback(error);
+          const input=content.querySelector('#review_text,.js-write_a_review textarea,textarea[name="review_text"]');
+          const visibleForm=content.querySelector('.js-write_a_review')||input;
+          if (visibleForm && (url.pathname!=='/myreviews.php' || doc.querySelector('input[name="review_type"]')?.value==='manga')) return fallback(error);
+          const style=doc.createElement('style');
+          style.textContent=reviewTheme();
+          doc.head.append(style);
+          doc.addEventListener('keydown',e=>{
+            if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();dlg.close();}
+          });
+          if (submitted && !visibleForm) draft='';
+          if (input) {
+            if (!input.value && draft && !submitted && !input.disabled) {
+              input.value=draft;
+              input.dispatchEvent(new Event('input',{bubbles:true}));
+            }
+            input.addEventListener('input',()=>{draft=input.value;});
+            input.form?.addEventListener('submit',()=>{
+              submitted=true;draft=input.value;
+            });
+          }
+          loaded=true;clearTimeout(timer);
+          dlg.querySelector('.review-rescue')?.remove();
+          note.textContent=visibleForm?t('MAL checks eligibility and handles publishing.','Yayın ve uygunluk kontrolleri MAL tarafından yapılır.'):'';
+          frame.hidden=false;
+        } catch {fallback(error);}
+      };
+      frame.src=location.origin+path;dlg.append(frame);
+    }
+    return open;
+  }
+  function reviewTheme() {
+    return 'html,body,#myanimelist,#contentWrapper,#content{background:#1b1511!important;color:#ffefe2!important;width:auto!important;min-width:0!important;max-width:100%!important;margin:0!important;padding:0!important;border:0!important;font:16px/1.55 "Segoe UI",sans-serif!important;color-scheme:dark}'+
+      '#headerSmall,.header-profile-link,#menu,#footer-block,#footer,#horiznav_nav,.breadcrumb,.ad-unit,.mauto.clearfix.footer-block{display:none!important}'+
+      '#content,#content *{box-sizing:border-box;max-width:100%;overflow-wrap:anywhere}#content{padding:10px 16px 28px!important}'+
+      '#content :is(td,th,h1,h2,h3,p,label,small,.normal_header,.dark_text,.spaceit,.borderClass,.js-write_a_review){background:transparent!important;color:#f5e6d8!important;border-color:#ffffff26!important;font-family:inherit!important}'+
+      '#content a{color:#ffbc81!important}#content :is(textarea,input[type=text],input[type=number],select){background:#100d0b!important;color:#fff5ec!important;border:1px solid #f9ceab66!important;border-radius:3px!important;font:16px/1.55 "Segoe UI",sans-serif!important;padding:8px!important}'+
+      '#content textarea{width:100%!important;min-height:200px;resize:vertical}#content :disabled{opacity:.55}#content :is(button,input[type=submit],input[type=button],.js-btn-preview){border-radius:3px!important;padding:9px 14px!important;font-weight:600!important;background:#483122!important;color:#fff0dc!important;border:0!important}'+
+      '#content :is(input[type=radio],input[type=checkbox]){accent-color:#ffa356;width:17px;height:17px;margin:5px 6px 5px 0;vertical-align:middle}#content label{display:inline-block;margin-right:12px}#content :is(button,input[type=submit],input[type=button]){font:600 15px "Segoe UI",sans-serif!important;min-height:40px}'+
+      '#content :is(button[type=submit],input[type=submit]){background:#ffa456!important;color:#291407!important}#content :focus-visible{outline:2px solid #ffae63!important;outline-offset:2px}'+
+      '@media(max-width:600px){#content :is(table,tbody,tr,td){display:block!important;width:auto!important;white-space:normal!important}#content{padding:6px!important}}';
+  }
+  function forumSession(doc,topic) {
+    const value=key=>{
+      const matches=doc.querySelectorAll('#'+key);
+      return matches.length===1?matches[0].value:null;
+    };
+    const reader=account(doc),member=value('memId'),total=value('totalReplies');
+    const tokens=doc.querySelectorAll('meta[name="csrf_token"]');
+    const token=tokens.length===1 && tokens[0].content;
+    if (nativeGate(doc) || !reader || !token || !/^[1-9]\d*$/.test(member) || value('topicId')!==topic ||
+        !['','0'].includes(value('topicLocked')) || !/^\d+$/.test(total) ||
+        !doc.querySelector('.forum.timeline .js-timeline-reply-submit')) return null;
+    return {reader,member,token,total};
+  }
+  // A forum post cannot safely be retried. Verify this page and the target
+  // immediately before sending, and only accept a new post MAL can identify.
+  async function publishPost(session,topic,parent,body,canSend) {
+    const temp=document.createElement('template');
+    temp.innerHTML=await requestMAL(location.pathname+location.search,null,'text');
+    const doc=temp.content,fresh=forumSession(doc,topic);
+    if (!fresh || fresh.reader!==session.reader || fresh.member!==session.member || (parent!=='0' &&
+        ![...doc.querySelectorAll('.forum-topic-message[data-id]')].some(el=>el.dataset.id===parent && forumMessageLink(el,topic))) || !canSend())
+      throw Error('unverified');
+    const cancel=new AbortController(),timeout=setTimeout(()=>cancel.abort(),15000);
+    try {
+      const response=await fetch(location.origin+'/includes/ajax.inc.php?t=82',{
+        method:'POST',mode:'same-origin',redirect:'error',credentials:'same-origin',signal:cancel.signal,
+        headers:{'X-Requested-With':'XMLHttpRequest',Accept:'application/json'},
+        body:new URLSearchParams({topicId:topic,parentId:parent,messageText:body,totalReplies:fresh.total,csrf_token:fresh.token})
+      });
+      const result=await response.json();
+      if (result?.errors?.[0]?.message) return {error:str(result.errors[0].message).slice(0,360)};
+      if (!response.ok || !/^[1-9]\d*$/.test(result?.msg_id) || !str(result.html)) return null;
+      const key=String(result.msg_id);
+      if ([...doc.querySelectorAll('.forum-topic-message')].some(el=>el.dataset.id===key)) return null;
+      temp.innerHTML=result.html;
+      const el=[...temp.content.querySelectorAll('.forum-topic-message')].find(node=>node.dataset.id===key);
+      const item=el && forumMessage(el,topic);
+      if (!item || item.dataset.message!==key || (el.dataset.user && el.dataset.user.toLowerCase()!==session.reader.toLowerCase())) return null;
+      return {item};
+    } catch {return null;}
+    finally {clearTimeout(timeout);}
+  }
+
+  function writingDialog(cls,title,subtitle) {
+    const dlg=make('dialog','writing-window '+cls),head=make('div','writing-head'),label=make('div','');
+    const close=action('×',()=>dlg.close(),'quick-close');
+    close.setAttribute('aria-label',t('Close','Kapat'));
+    label.append(make('small','',subtitle),make('h2','',title));
+    head.append(label,close);dlg.append(head);dlg.setAttribute('aria-label',title);
+    app.append(dlg);
+    return {dlg,close};
+  }
+  function forumWriter(topic,title,feed,tools,onPost) {
+    const session=forumSession(document,topic);
+    if (!session) {
+      if (document.querySelector('#topicLocked')?.value==='1')
+        tools.append(make('span','',t('Topic locked','Konu kilitli')));
+      else if (!account()) tools.append(anchor('/login.php',t('Log in to reply','Yanıt için giriş yap'),'post-login'));
+      return;
+    }
+    const drafts=new Map();
+    function compose(kind,post) {
+      if (root.querySelector('.writing-window')) return;
+      const parent=post?.dataset.message||'0',key=kind+parent;
+      const name=post?.querySelector('.read-name')?.textContent||'';
+      const person=/^[\w-]+$/.test(name)?name:'';
+      const caption=post?t('Reply to ','Yanıt · ')+(person||'#'+parent):t('Post a reply','Yanıt yaz');
+      const {dlg,close}=writingDialog('post-composer',caption,session.reader+' / '+title);
+      const body=make('textarea',''),controls=make('div','post-controls'),note=make('div','post-notice');
+      body.placeholder=t('Join the discussion…','Tartışmaya katıl…');
+      body.setAttribute('aria-label',t('Message','Mesaj'));
+      const previous=drafts.get(key);
+      let uncertain=!!previous?.uncertain,busy=false,seed='',quotePrefix='';
+      if (kind==='quote') {
+        const copy=post.querySelector('.read-copy').cloneNode(true);
+        for (const el of copy.querySelectorAll('details,blockquote,img')) el.remove();
+        for (const br of copy.querySelectorAll('br')) br.replaceWith('\n');
+        const source=copy.textContent.trim().replace(/\[/g,'［');
+        const quote=source.length>3500?source.slice(0,3499)+'…':source;
+        if (quote && !previous?.removed) {
+          const excerpt=make('div','post-source'),block=make('blockquote','',quote);
+          quotePrefix='[quote'+(person?'='+person:'')+' message='+parent+']'+quote+'[/quote]\n';
+          const remove=action(t('Remove quote','Alıntıyı kaldır'),()=>{if(!busy){excerpt.remove();quotePrefix='';body.focus();sync();}},'clear-quote');
+          remove.setAttribute('aria-label',t('Remove quote','Alıntıyı kaldır'));
+          excerpt.append(block,remove);dlg.append(excerpt);
+        }
+      } else if (person) seed='@'+person+' ';
+      body.value=previous?.value??seed;
+      const preview=make('div','post-copy'),length=make('small','');
+      const toggle=action('',()=>{
+        preview.hidden=!preview.hidden;body.hidden=!preview.hidden;
+        if (!preview.hidden) {
+          preview.replaceChildren();
+          for (const segment of body.value.split(/(\[(?:b|i|spoiler)\][\s\S]*?\[\/(?:b|i|spoiler)\])/gi)) {
+            const part=segment.match(/^\[(b|i|spoiler)\]([\s\S]*)\[\/\1\]$/i);
+            if (!part) {preview.append(segment);continue;}
+            if (part[1].toLowerCase()==='spoiler') {
+              const hidden=make('details','read-spoiler');
+              hidden.append(make('summary','',t('Show spoiler','Spoiler’ı göster')),part[2]);
+              preview.append(hidden);
+            } else preview.append(make(part[1].toLowerCase(),' ',part[2]));
+          }
+        } else body.focus();
+        sync();
+      },'post-preview');
+      const submit=action(t('Post reply','Yanıtı gönder'),send,'post-send post-primary');
+      const bar=make('div','post-format');
+      for (const [label,tag] of [['B','b'],['I','i'],[t('Spoiler','Spoiler'),'spoiler']]) {
+        const button=action(label,()=>{
+          const a=body.selectionStart,b=body.selectionEnd,open='['+tag+']';
+          body.setRangeText(open+body.value.slice(a,b)+'[/'+tag+']',a,b);
+          body.focus();body.setSelectionRange(a+open.length,b+open.length);sync();
+        });
+        button.title=tag==='b'?t('Bold','Kalın'):tag==='i'?t('Italic','İtalik'):label;
+        bar.append(button);
+      }
+      bar.append(toggle);
+      controls.append(length,submit);note.setAttribute('role','status');preview.hidden=true;
+      dlg.append(bar,body,preview,note,controls);
+      const lost=t('No confirmation from MAL. Check the thread before posting again. Your text is still here.','MAL gönderimi doğrulamadı. Tekrar göndermeden önce konuyu kontrol et. Metnin burada duruyor.');
+      function status(msg,error=false){note.classList.toggle('error',error);note.textContent=msg;}
+      function sync() {
+        const bytes=new TextEncoder().encode(quotePrefix+body.value).length;
+        length.textContent=fmt.format(bytes)+' / '+fmt.format(65535)+' B';
+        toggle.textContent=preview.hidden?t('Preview','Önizle'):t('Edit','Düzenle');
+        for (const b of bar.children) b.disabled=busy || (!preview.hidden && b!==toggle);
+        submit.disabled=busy || uncertain || bytes>65535 || !body.value.replace(/^\[quote[^\]]*\][\s\S]*?\[\/quote\]/i,'').replace(/^@[\w-]+\s*/,'').trim();
+        body.readOnly=busy;close.disabled=busy;
+      }
+      body.oninput=sync;
+      dlg.oncancel=e=>{if(busy)e.preventDefault();};
+      dlg.onclose=()=>{
+        if (body.value!==seed && body.value) drafts.set(key,{value:body.value,uncertain,removed:!quotePrefix});
+        else drafts.delete(key);
+        dlg.remove();
+      };
+      async function send(e) {
+        if (!e.isTrusted || busy || submit.disabled || uncertain || !dlg.open || app.hidden) return;
+        const value=quotePrefix+body.value;busy=true;sync();status(t('Checking the topic…','Konu kontrol ediliyor…'));
+        let result;
+        try {
+          result=await publishPost(session,topic,parent,value,()=>dlg.open && !app.hidden && quotePrefix+body.value===value);
+        } catch {
+          busy=false;sync();status(t('Could not verify your account or topic. Nothing sent.','Hesap veya konu doğrulanamadı. Gönderilmedi.'),true);return;
+        }
+        busy=false;
+        if (!result?.item) {
+          uncertain=!result?.error;status(result?.error||lost,true);sync();return;
+        }
+        body.value='';dlg.close();addActions(result.item);onPost(result.item);
+        message(t('Reply posted','Yanıt gönderildi'));
+      }
+      sync();status(uncertain?lost:t('Public on MAL · Drafts stay in this tab until you reload.','MAL’da herkese açık · Taslaklar sekme yenilenene kadar kalır.'),uncertain);
+      dlg.showModal();body.focus();body.setSelectionRange(body.value.length,body.value.length);
+    }
+    function addActions(post) {
+      const row=make('div','post-buttons');
+      row.append(action(t('Reply','Yanıtla'),()=>compose('reply',post),'post-reply'),
+        action(t('Quote','Alıntıla'),()=>compose('quote',post),'post-quote'));
+      post.append(row);
+    }
+    tools.append(action(t('Post a reply','Yanıt yaz'),()=>compose('new'),'post-new post-primary'));
+    for (const post of feed.children) addActions(post);
+  }
+  function forumMessageLink(el,id) {
     const header=el.querySelector('.message-header'),link=header?.querySelector('a.js-message-permlink,a.postnum');
     const url=malURL(link),body=el.querySelector('.content > .body');
     const key=url?.searchParams.get('id');
     if (!body || !url || !/^\/forum\/?$/.test(url.pathname) || url.searchParams.get('topicid')!==id ||
         !/^\d+$/.test(key) || (el.dataset.id && el.dataset.id!==key)) return;
+    return {key,header,link,body};
+  }
+  function forumMessage(el,id) {
+    const data=forumMessageLink(el,id);
+    if (!data) return;
+    const {key,header,link,body}=data;
     const article=make('article','read-post'),head=make('div','read-meta'),copy=make('div','read-copy');
     const jump=anchor('/forum/?goto=post&topicid='+id+'&id='+key,'#'+text(link).replace(/^#/,'').trim(),'read-number');
     article.dataset.message=key;article.tabIndex=-1;
@@ -4496,7 +4755,7 @@
         const item=topicRow(el);if (item) feed.append(item);
       }
     }
-    if (!feed.childElementCount) return;
+    if (!feed.childElementCount && !(base && review && content.querySelector('a[href*="myreviews.php?"]'))) return;
     const ctx=openPortal(account()),page=ctx.page;page.classList.add('reading');
     if (base) page.classList.add('series-reading');
     const animeAnchor=[...content.querySelectorAll('.breadcrumb a, .titleblock a.title')].find(a=>/^\/anime\/[1-9]\d*(?:\/[^/]+)?$/.test(safePath(a)));
@@ -4537,7 +4796,8 @@
     main.append(h);
     let verdict='';
     const filters=make('div','read-filter'),bar=make('div','read-bar');
-    if (kind==='reviews') {
+    if (base && review) tools.append(reviewAction(base.split('/')[2],title));
+    if (kind==='reviews' && all.length) {
       for (const [key,name] of [['',labels[7]],['recommended',t('Recommended','Önerilen')],['mixed-feelings',t('Mixed','Karışık')],['not-recommended',t('Not recommended','Önerilmeyen')],['other',t('Other','Diğer')]]) {
         const n=key?all.filter(row=>row.dataset.kind===key).length:all.length;
         if (!n) continue;
@@ -4555,7 +4815,8 @@
       return fold(text(visible));
     });
     const clear=make('div','read-empty',t('No matches on this page.','Bu sayfada eşleşme yok.'));
-    clear.append(action(t('Reset','Sıfırla'),()=>{search.value=verdict='';filter();search.focus();}));
+    if (all.length) clear.append(action(t('Reset','Sıfırla'),()=>{search.value=verdict='';filter();search.focus();}));
+    else clear.textContent=t('No reviews yet.','Henüz inceleme yok.');
     function filter() {
       const phrase=fold(search.value);let n=0;
       for (const b of filters.children) b.setAttribute('aria-pressed',String(b.dataset.verdict===verdict));
@@ -4573,6 +4834,11 @@
       tools.append(search,count);if (turns.childElementCount) tools.append(turns.cloneNode(true));main.append(tools);
     }
     if (kind==='thread') {
+      forumWriter(id,title,feed,tools,post=>{
+        feed.append(post);all.push(post);words.push(fold(text(post.querySelector('.read-copy'))));
+        search.value='';filter();
+        post.focus({preventScroll:true});post.scrollIntoView({block:'center'});
+      });
       feed.addEventListener('click',e=>{
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button!==0) return;
         const url=malURL(e.target.closest('a'));
@@ -4593,6 +4859,210 @@
     main.append(clear,feed,turns);
     page.append(side,main);
     configurePortal(ctx,new Map());showPortal(ctx);
+  }
+  // Catalog records only contain what this page offers. Keep the original
+  // slug for subpages and use the same normalized favorite as the list grid.
+  function catalogExtras(row,el,link) {
+    const href=safePath(link).replace(/\/$/,'');
+    row.base=href.startsWith(row.url+'/') && href.split('/').length===4?href:'';
+    const info=text(el.querySelector('.prodsrc .info,.info,.information'));
+    row.episodes=Number(info.match(/(\d+)\s*eps?\b/i)?.[1]) || 0;
+    row.minutes=Number(info.match(/(\d+)\s*min\b/i)?.[1]) || 0;
+    row.hasTrailer=!!row.base && safePath(el.querySelector('.video a[href]'))===row.base+'/video';
+    row.summary=text(el.querySelector('.synopsis .preline,.synopsis p')).replace(/\s*\[Written by MAL Rewrite\]$/i,'');
+    row.members=Number(text(el.querySelector('.js-members')).replaceAll(',','')) || 0;
+    const studio=[...el.querySelectorAll('.property')].find(v=>/^studios?:?$/i.test(text(v.querySelector('.caption'))));
+    row.studio=studio?[...studio.querySelectorAll('.item')].map(text).filter(Boolean).join(', '):'';
+    row.search=fold([row.title,row.group,row.studio,row.sub,...(row.genres||[])].join(' '));
+  }
+
+  function additionalPages(busy) {
+    // Only read an additional MAL page in response to an explicit request.
+    // Parse in an inert template so no player, banner or tracker loads with it.
+    return function extra(btn,route,consume) {
+      if (busy.has(btn)) return;
+      const task=new AbortController(),label=btn.textContent;
+      busy.set(btn,task);btn.disabled=true;btn.textContent=t('Loading…','Yükleniyor…');
+      requestMAL(route,task.signal,'text').then(html=>{
+        if (task.signal.aborted) return;
+        const tmp=document.createElement('template');tmp.innerHTML=html;
+        const doc=tmp.content;
+        const og=doc.querySelector('meta[property="og:url"]')?.content;
+        if (nativeGate(doc) || og && animePath(og)!==route.split('?')[0]) throw Error();
+        if (!consume(doc.querySelector('#content') || doc)) throw Error();
+      }).catch(()=>{
+        if (!task.signal.aborted) {
+          const note=t('Unavailable here. Open the MAL page.','Buradan yüklenemedi. MAL sayfasını açabilirsin.');
+          const feedback=btn.closest('section,dialog')?.querySelector('[role="status"]');
+          if (feedback) feedback.textContent=note;else message(note);
+        }
+      }).finally(()=>{
+        if (busy.get(btn)===task) busy.delete(btn);
+        btn.disabled=false;btn.textContent=label;
+      });
+    };
+  }
+  function trailerPlayer(clips,videoPath,busy,extra,temporary=false) {
+    const film=make('dialog','show-player');
+    film.setAttribute('aria-label',t('Trailers','Fragmanlar'));
+    const close=action('',stopFilm,'close-film');close.innerHTML=icon('close');close.setAttribute('aria-label',t('Close','Kapat'));
+    const filmHead=make('div','section-head'),screen=make('div','show-screen'),choices=make('div','show-choices');
+    const filmTitle=make('h2',''),outside=make('a','profile-all',t('Watch on YouTube ↗','YouTube’da izle ↗'));
+    outside.rel='noopener noreferrer';outside.target='_blank';
+    const filmNav=make('div','show-nav'),loadClips=action(t('More trailers','Diğer fragmanlar'),()=>extra(loadClips,videoPath,doc=>{
+      const more=animeTrailers(doc);
+      if (!more.length) return false;
+      for (const item of more) if (!clips.some(c=>c.id===item.id)) clips.push(item);
+      loadClips.hidden=true;drawClips();return true;
+    }),'profile-all');
+    const filmStatus=make('span','');filmStatus.setAttribute('role','status');
+    filmNav.append(loadClips,anchor(videoPath,t('All videos on MAL ↗','MAL’daki tüm videolar ↗'),'profile-all'),filmStatus);
+    filmHead.append(filmTitle,outside,close);film.append(filmHead,screen,choices,filmNav);app.append(film);
+    let now='';
+    function drawClips() {
+      choices.replaceChildren();
+      for(const clip of clips) {
+        const button=action(clip.title,()=>play(clip));
+        button.setAttribute('aria-pressed',String(clip.id===now));choices.append(button);
+      }
+      filmStatus.textContent='';
+    }
+    function play(clip) {
+      if (!film.open) film.showModal();
+      now=clip.id;filmTitle.textContent=clip.title;
+      const frame=make('iframe','');frame.title=clip.title;frame.referrerPolicy='strict-origin-when-cross-origin';
+      frame.allow='autoplay; fullscreen; picture-in-picture';frame.allowFullscreen=true;
+      frame.src='https://www.youtube-nocookie.com/embed/'+clip.id+'?autoplay=1';
+      screen.replaceChildren(frame);
+      outside.href='https://www.youtube.com/watch?v='+clip.id;
+      drawClips();
+    }
+    film.onclick=e=>{if (e.target===film) {
+      const r=film.getBoundingClientRect();
+      if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) stopFilm();
+    }};
+    function stopFilm() {
+      screen.replaceChildren();busy.get(loadClips)?.abort();
+      if (film.open) film.close();
+    }
+    film.oncancel=e=>{e.preventDefault();stopFilm();};
+    film.onclose=()=>{if (!film.open) {stopFilm();if (temporary) film.remove();}};
+    loadClips.hidden=temporary;
+    return {play,stopFilm};
+  }
+
+  // One attached preview at a time. The card remains an ordinary link.
+  function quickCatalog(grid,reader) {
+    let active,delay,leave,started=false,ready=false,player;
+    const busy=new Map(),extra=additionalPages(busy);
+    const updated=new Map();
+    function shelf() {
+      for (const card of grid.children)
+        card.classList.toggle('is-favorite',favorites.has(Number(card.dataset.anime)));
+      if (active) {markHeart(active.heart,active.row);active.heart.disabled=!ready;}
+    }
+    function close(returnFocus=false) {
+      clearTimeout(delay);clearTimeout(leave);
+      if (!active) return;
+      const {view,button}=active;
+      active=null;
+      for (const task of busy.values()) task.abort();
+      view.remove();button.setAttribute('aria-expanded','false');
+      if (returnFocus) button.focus({preventScroll:true});
+    }
+    function open(card,button,row,pin) {
+      clearTimeout(delay);clearTimeout(leave);
+      if (active?.card===card) {active.pinned ||= pin;return;}
+      if (!card.isConnected || app.hidden || root.querySelector('dialog[open]')) return;
+      close();
+      const view=make('section','quick-view'),head=make('div','quick-top'),links=make('div','quick-links');
+      const exit=action('×',()=>close(true),'quick-close');
+      exit.setAttribute('aria-label',t('Close','Kapat'));
+      const heart=action('',()=>toggleFavorite(normalize({
+        anime_id:row.id,anime_title:row.title,anime_image_path:row.images[0],anime_score_val:row.mal,
+        anime_media_type_string:row.group,anime_num_episodes:row.episodes,anime_total_members:row.members,
+        genres:(row.genres||[]).map(name=>({name}))
+      })),'quick-heart');
+      heart.innerHTML=icon('heart');
+      head.append(make('strong','',[row.mal?'★ '+row.mal.toFixed(2):'',row.group,
+        row.episodes?row.episodes+t(row.episodes===1?' episode':' episodes',' bölüm'):'',
+        row.minutes?row.minutes+t(' min',' dk'):''].filter(Boolean).join('  ·  ')),exit);
+      view.append(head,anchor(row.url,row.title,'quick-title'));
+      if (row.studio) view.append(make('b','quick-studio',row.studio));
+      if (row.sub && !row.rank) view.append(make('small','',row.sub));
+      if (row.summary) {
+        const copy=make('p','',row.summary);
+        copy.tabIndex=0;view.append(copy);
+      }
+      if (row.members) view.append(make('small','',fmt.format(row.members)+t(' members',' üye')));
+      const listLabel=()=>updated.get(row.id)||t('My list','Listem');
+      if (reader) {
+        const edit=action(listLabel(),()=>editEntry(row,reader,next=>{
+          updated.set(row.id,labels[next.status]+' · '+next.watched+(next.score?' · '+next.score+'★':''));
+          edit.textContent=listLabel();
+        }),'quick-edit');
+        links.append(edit);
+      } else links.append(anchor('/login.php',t('Log in','Giriş yap'),'quick-edit'));
+      links.append(heart);
+      const shortcuts=make('div','quick-shortcuts');
+      if (row.hasTrailer) {
+        const trailer=action(t('Trailer','Fragman'),()=>{
+          if (active?.card!==card) return;
+          active.pinned=true;
+          const route=row.base+'/video';
+          extra(trailer,route,doc=>{
+            const clips=animeTrailers(doc);
+            if (!clips.length || active?.card!==card || root.querySelector('dialog[open]')) return false;
+            player=trailerPlayer(clips,route,busy,extra,true);
+            player.play(clips[0]);return true;
+          });
+        },'quick-trailer');
+        shortcuts.append(trailer);
+      }
+      if (row.base) shortcuts.append(anchor(row.base+'/reviews',t('Reviews','İncelemeler')));
+      shortcuts.append(anchor('/forum/?animeid='+row.id,t('Discuss','Tartış')));
+      links.append(shortcuts);
+      view.append(links);
+      view.setAttribute('aria-label',row.title);
+      active={view,button,card,heart,row,pinned:pin};
+      card.append(view);button.setAttribute('aria-expanded','true');shelf();
+      const rect=card.querySelector('.cover-face').getBoundingClientRect();
+      const width=view.offsetWidth,height=view.offsetHeight;
+      const right=rect.right+width<=innerWidth-10;
+      const fits=right || rect.left>width+10;
+      view.style.left=(fits?(right?rect.right-2:rect.left-width+2):(innerWidth-width)/2)+'px';
+      view.style.top=(fits?Math.max(10,Math.min(innerHeight-height-10,rect.top+(rect.height-height)/2)):innerHeight-height-10)+'px';
+      if (pin) exit.focus({preventScroll:true});
+    }
+    function wrap(row,link) {
+      const card=make('div','quick-card');
+      card.dataset.anime=row.id;
+      card.classList.toggle('is-favorite',favorites.has(row.id));
+      const button=action('•••',()=>active?.card===card&&active.pinned?close(true):open(card,button,row,true),'quick-open');
+      button.setAttribute('aria-label',t('Quick view','Hızlı bakış')+' · '+row.title);
+      button.setAttribute('aria-expanded','false');link.removeAttribute('title');
+      card.append(link,button);
+      card.onpointerenter=e=>{
+        if (e.pointerType!=='mouse'||active?.pinned) return;
+        clearTimeout(delay);clearTimeout(leave);
+        delay=setTimeout(()=>open(card,button,row,false),210);
+      };
+      card.onpointerleave=()=>{
+        clearTimeout(delay);
+        if (active?.card===card && !active.pinned) leave=setTimeout(()=>close(),150);
+      };
+      link.onfocus=()=>{if (link.matches(':focus-visible')) open(card,button,row,false);};
+      card.onfocusout=e=>{
+        if (active?.card===card && e.relatedTarget && !card.contains(e.relatedTarget) && !root.querySelector('dialog[open]')) close();
+      };
+      return card;
+    }
+    app.addEventListener('pointerdown',e=>{if (active && !active.card.contains(e.target) && !e.target.closest('dialog')) close();});
+    scroller.addEventListener('scroll',()=>close(),{passive:true});
+    window.addEventListener('resize',()=>close());
+    return {wrap,close,shelf,hide(){close();player?.stopFilm();},escape(){if(!active)return false;close(true);return true;},show(){
+      if (!started) {started=true;loadFavorites().finally(()=>{ready=true;shelf();});}
+    }};
   }
   function mountCatalog() {
     if (nativeGate()) return;
@@ -4640,6 +5110,8 @@
     }
     const filter=make('div','catalog-filter'),query=make('input',''),group=make('select','');
     const count=make('span',''),grid=make('div','catalog-grid');
+    const quick=(season||ranking)?quickCatalog(grid,account()):null;
+    if (quick) portal=quick;
     query.type='search';
     query.placeholder=person?t('Find an anime or role','Anime veya rol ara'):t('Filter this page','Sayfada filtrele');
     query.setAttribute('aria-label',query.placeholder);
@@ -4657,6 +5129,7 @@
     let limit=60;
     const more=action(t('Show more','Daha fazla'),()=>{limit+=60;draw();},'more-pairs');
     function draw() {
+      quick?.close();
       const q=fold(query.value);
       const trail=header.querySelector('button.credit-trail');
       if (trail) trail.setAttribute('aria-pressed',String(!!exactRoles));
@@ -4676,7 +5149,7 @@
           role.append(make('b','',row.role.title));item.append(link,role);nodes.push(item);
         } else {
           if (row.sub) link.append(make('small','',row.sub));
-          nodes.push(link);
+          nodes.push(quick?quick.wrap(row,link):link);
         }
       }
       grid.replaceChildren(...nodes);
@@ -4709,30 +5182,7 @@
       el.scrollIntoView({block:'start',behavior:motionEnabled('effects')?'smooth':'instant'});
       el.focus({preventScroll:true});
     };
-    // Only read an additional MAL page in response to an explicit request.
-    // Parse in an inert template so no player, banner or tracker loads with it.
-    function extra(btn,route,consume) {
-      if (busy.has(btn)) return;
-      const task=new AbortController(),label=btn.textContent;
-      busy.set(btn,task);btn.disabled=true;btn.textContent=t('Loading…','Yükleniyor…');
-      requestMAL(route,task.signal,'text').then(html=>{
-        if (task.signal.aborted) return;
-        const tmp=document.createElement('template');tmp.innerHTML=html;
-        const doc=tmp.content;
-        const og=doc.querySelector('meta[property="og:url"]')?.content;
-        if (nativeGate(doc) || og && animePath(og)!==route.split('?')[0]) throw Error();
-        if (!consume(doc.querySelector('#content') || doc)) throw Error();
-      }).catch(()=>{
-        if (!task.signal.aborted) {
-          const note=t('Unavailable here. Open the MAL page.','Buradan yüklenemedi. MAL sayfasını açabilirsin.');
-          const feedback=btn.closest('section,dialog')?.querySelector('[role="status"]');
-          if (feedback) feedback.textContent=note;else message(note);
-        }
-      }).finally(()=>{
-        if (busy.get(btn)===task) busy.delete(btn);
-        btn.disabled=false;btn.textContent=label;
-      });
-    }
+    const extra=additionalPages(busy);
     const hero=make('section','show-hero'),key=make('div','show-key'),copy=make('div','show-copy');
     if (row.images.length) key.append(poster(row,true));
     else key.classList.add('missing');
@@ -4782,50 +5232,8 @@
       manage.insertAdjacentHTML('beforeend',icon('out'));
       manage.title=t('Manage on the original MAL page','Orijinal MAL sayfasında düzenle');
     }
-    const film=make('dialog','show-player'),clips=data.clips;
-    film.setAttribute('aria-label',t('Trailers','Fragmanlar'));
-    const close=action('',stopFilm,'close-film');close.innerHTML=icon('close');close.setAttribute('aria-label',t('Close','Kapat'));
-    const filmHead=make('div','section-head'),screen=make('div','show-screen'),choices=make('div','show-choices');
-    const filmTitle=make('h2',''),outside=make('a','profile-all',t('Watch on YouTube ↗','YouTube’da izle ↗'));
-    outside.rel='noopener noreferrer';outside.target='_blank';
-    const filmNav=make('div','show-nav'),loadClips=action(t('More trailers','Diğer fragmanlar'),()=>extra(loadClips,path('video'),doc=>{
-      const more=animeTrailers(doc);
-      if (!more.length) return false;
-      for (const item of more) if (!clips.some(c=>c.id===item.id)) clips.push(item);
-      loadClips.hidden=true;drawClips();return true;
-    }),'profile-all');
-    const filmStatus=make('span','');filmStatus.setAttribute('role','status');
-    filmNav.append(loadClips,anchor(path('video'),t('All videos on MAL ↗','MAL’daki tüm videolar ↗'),'profile-all'),filmStatus);
-    filmHead.append(filmTitle,outside,close);film.append(filmHead,screen,choices,filmNav);app.append(film);
-    let now='';
-    function drawClips() {
-      choices.replaceChildren();
-      for(const clip of clips) {
-        const button=action(clip.title,()=>play(clip));
-        button.setAttribute('aria-pressed',String(clip.id===now));choices.append(button);
-      }
-      filmStatus.textContent='';
-    }
-    function play(clip) {
-      if (!film.open) film.showModal();
-      now=clip.id;filmTitle.textContent=clip.title;
-      const frame=make('iframe','');frame.title=clip.title;frame.referrerPolicy='strict-origin-when-cross-origin';
-      frame.allow='autoplay; fullscreen; picture-in-picture';frame.allowFullscreen=true;
-      frame.src='https://www.youtube-nocookie.com/embed/'+clip.id+'?autoplay=1';
-      screen.replaceChildren(frame);
-      outside.href='https://www.youtube.com/watch?v='+clip.id;
-      drawClips();
-    }
-    film.onclick=e=>{if (e.target===film) {
-      const r=film.getBoundingClientRect();
-      if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) stopFilm();
-    }};
-    function stopFilm() {
-      screen.replaceChildren();busy.get(loadClips)?.abort();
-      if (film.open) film.close();
-    }
-    film.oncancel=e=>{e.preventDefault();stopFilm();};
-    film.onclose=()=>{if (!film.open) stopFilm();};
+    const clips=data.clips;
+    const {play,stopFilm}=trailerPlayer(clips,path('video'),busy,extra);
     if (clips.length) {
       const watch=action(t('Watch trailer','Fragmanı izle'),()=>play(clips[0]),'warm');
       watch.id='show-play';watch.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 3v18l15-9z"/></svg>');
@@ -5020,6 +5428,7 @@
     }
     for (const [route,title] of [['video',t('Videos','Videolar')],['reviews',t('Reviews','İncelemeler')],['forum',t('Forum','Forum')]])
       nav.append(anchor(path(route),title+(route==='video'?' ↗':'')));
+    nav.append(reviewAction(row.id,row.title));
     const hideLinks=hidden=>{for (const [id,item] of shortcuts) item.hidden=hidden.has(id);};
     ctx.changed=hideLinks;
     const prefs=configurePortal(ctx,sections);
@@ -6603,6 +7012,68 @@
     .catalog-filter input {width:min(300px,100%)}
     .catalog-filter select {width:auto}
     .catalog-filter span {margin-left:auto;font-variant-numeric:tabular-nums;color:#eecbb1}
+    .post-buttons,.writing-head,.post-format,.post-controls {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .post-source {display:flex;flex-direction:column;gap:3px;margin:0 0 15px;color:#ffddc0;background:#ffbc7510;border-left:3px solid #ffac61;padding:12px 13px}
+    .post-source blockquote {flex:auto;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:14dvh;overflow:auto;margin:0;font-size:15px;line-height:1.5}
+    .post-source button {align-self:flex-end;padding:5px 0;font-size:14px;color:#ffb378;font-weight:600}
+    .post-buttons {margin-top:12px}
+    .post-buttons button,.post-format button,.read-tools .write-review,.post-login {font-weight:600;color:#ffbd84;border-radius:3px;background:#ffb26910;min-height:36px;padding:6px 13px;border:1px solid #ffb26938}
+    .read-tools .post-primary,.read-tools .write-review {background:#ffa356;color:#271406;padding:10px 16px;min-height:40px}
+    .read-tools .post-primary:hover,.read-tools .write-review:hover {background:#ffbf84;color:#241206}
+    .writing-window {width:min(94vw,680px);max-width:none;max-height:94dvh;overflow:auto;background:radial-gradient(ellipse at 0 0,#432718,transparent 56%),#1b1511;color:#fff2e7;border:1px solid #ffc28e66;border-radius:5px;padding:clamp(15px,2vw,25px);box-shadow:0 22px 85px #060301a3}
+    .writing-window::backdrop {background:#080503cf}
+    .writing-head {align-items:flex-start;justify-content:space-between;flex-wrap:nowrap;margin-bottom:18px}
+    .writing-head>div {min-width:0;overflow-wrap:anywhere}
+    .writing-head small {color:#ffc68e;font-weight:600;font-size:14px}
+    .writing-head h2 {margin:4px 0 0;font-size:clamp(21px,2vw,29px);line-height:1.16;letter-spacing:-.04em}
+    .writing-head .quick-close {font-size:24px;height:36px;width:36px;border-radius:3px;background:#fff1}
+    .post-format {margin-bottom:9px;gap:7px}
+    .post-format button:first-child {font-weight:800}
+    .post-format button:nth-child(2) {font-family:Georgia,serif;font-style:italic}
+    .post-preview {margin-left:auto}
+    .writing-window textarea,.post-copy {font:16px/1.55 "Segoe UI",sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;background:#110d0b;color:#fff7ee;border:1px solid #ffd3a945;border-radius:3px;display:block;padding:15px;width:100%;height:clamp(155px,31dvh,360px);overflow:auto;resize:vertical}
+    .writing-window textarea:focus-visible {outline:2px solid #ffb572;outline-offset:2px}
+    .post-copy blockquote {margin:0 0 12px;padding:8px 12px;border-left:3px solid #ffb774;color:#ffdbbc}
+    .post-controls {justify-content:space-between;gap:14px;margin-top:15px}
+    .post-controls small,.post-notice {color:#e1c9b6;font-size:14px}
+    .post-notice {margin:12px 0 4px;overflow-wrap:anywhere}
+    .post-notice.error {color:#ffb092}
+    .post-notice a {display:inline-block;padding:6px}
+    .review-window {width:min(96vw,950px)}
+    .review-form {background:#1b1511;border:none;width:100%;height:65dvh;margin-top:10px;display:block}
+    @media(max-width:480px) {
+      .post-format button {padding:5px 9px;font-size:14px}
+      .read-tools .post-primary,.read-tools .write-review {order:-1}
+    }
+    .quick-card {position:relative;min-width:0}
+    .quick-card .quick-open {position:absolute;top:8px;right:8px;background:#140f0ccc;width:36px;height:33px;letter-spacing:2px;padding-left:2px;border:1px solid #ffffff4a;border-radius:4px;color:#fff;font-size:14px}
+    .quick-card .quick-open:hover,.quick-card .quick-open[aria-expanded=true] {background:#ffa55f;color:#271407}
+    .quick-card.is-favorite .cover-face {box-shadow:0 0 0 2px #ffbe62,0 0 14px #ff9b4738}
+    .quick-card.is-favorite .quick-open:before {content:'♥';color:#ffbf5f;background:#150f0ddd;position:absolute;right:0;top:37px;width:100%;font-size:18px;border-radius:3px}
+    .quick-view {position:fixed;z-index:45;width:min(378px,calc(100vw - 20px));max-height:calc(100dvh - 20px);overflow:auto;overscroll-behavior:contain;background:radial-gradient(ellipse at 0 0,#452716,transparent 68%),#1b1511;border-radius:4px;border:1px solid #ffc38a70;box-shadow:0 12px 48px #050201bc;padding:16px 19px 18px;line-height:1.42;scrollbar-width:thin}
+    .quick-top,.quick-links {display:flex;align-items:center;justify-content:space-between;gap:6px 10px;color:#ffce8d}
+    .quick-top strong {font-size:14px}
+    .quick-view .quick-close {font-size:22px;min-width:32px;height:32px;border-radius:3px}
+    .quick-view .quick-title {display:block;font-size:23px;letter-spacing:-.035em;line-height:1.18;font-weight:680;color:#fff6ec;margin:4px 0 10px}
+    .quick-view .quick-studio {color:#ffbd87;font-size:15px}
+    .quick-view>small {display:block;font-size:14px;color:#e5cdb9;margin-top:4px}
+    .quick-view p {margin:14px 0;max-height:min(10.5em,28dvh);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;line-height:1.5;padding-right:7px;color:#fff3ea;font-size:15px}
+    .quick-links {justify-content:start;flex-wrap:wrap;margin-top:14px;font-size:14px;font-weight:600;gap:8px 14px}
+    .quick-view .quick-edit,.post-primary {background:#ffa356;color:#241406;font-weight:650;border-radius:3px;padding:10px 15px}
+    .quick-view .quick-edit:hover,.post-primary:not(:disabled):hover {background:#ffc18a;color:#130901}
+    .quick-heart {width:37px;height:39px;color:white;border:1px solid #ffffff38;border-radius:4px}
+    .quick-heart[aria-pressed=true] svg {fill:#ffac5a;color:#ffac5a}
+    .quick-shortcuts {display:flex;align-items:center;justify-content:space-between;flex:1;gap:14px}
+    .quick-shortcuts>* {white-space:nowrap;padding-block:8px}
+    .quick-trailer {font-weight:600;min-height:35px}
+    @media (max-width:410px) {.quick-shortcuts {flex-basis:100%;border-top:1px solid #ffffff23;padding-top:3px}}
+    .quick-links a:hover,.quick-title:hover {text-decoration:underline}
+    .quick-view p:focus-visible {outline:1px solid #ffc17d}
+    .anime-view:not(.still) .quick-view {animation:quick-in .17s var(--ease)}
+    @keyframes quick-in {from {opacity:.3;translate:0 5px}}
+    @media (hover:hover) and (pointer:fine) {
+      .quick-card:not(:hover,:focus-within,.is-favorite) .quick-open {opacity:.65}
+    }
     .catalog-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--cover-size,clamp(154px,12vw,230px))),1fr));gap:28px clamp(12px,1.4vw,24px)}
     .catalog-grid .shelf-link b {-webkit-line-clamp:unset}
     .catalog-grid .shelf-link:focus-visible {outline-offset:3px}
