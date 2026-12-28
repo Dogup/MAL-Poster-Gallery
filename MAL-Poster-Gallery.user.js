@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      2.5.0
+// @version      2.6.0
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -349,7 +349,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 2.5.0</small>
+          <small id="version">MAL Poster Gallery · 2.6.0</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -3874,7 +3874,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 2.5.0'));
+    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 2.6.0'));
     return {apply,hidden};
   }
 
@@ -5625,6 +5625,113 @@
     if (savedFont) loadFont(savedFont).then(link=>{
       if (savedFont===loadedFont) setFont(loadedFont,link);else link.remove();
     }).catch(()=>{if (savedFont===loadedFont) message(t('Font unavailable. Using system type.','Font yüklenemedi. Sistem yazı tipi kullanılıyor.'));});
+    // MPG1 pins the wire order independently of the translated editor controls.
+    const roles='bg glow panel field text title muted line accent link score heart progress runes'.split(' ');
+    function encodeTheme(values,name) {
+      const rgb=roles.map(k=>values[k].slice(1)).join('').match(/../g).map(v=>parseInt(v,16));
+      const bytes=[...rgb,...new TextEncoder().encode(name)];
+      // CRC-16 detects copy errors, including truncated font names.
+      let sum=65535;
+      for (const byte of bytes) {
+        sum^=byte<<8;
+        for (let bit=0;bit<8;bit++) sum=((sum<<1)^((sum&32768)?4129:0))&65535;
+      }
+      return 'MPG1-'+btoa(String.fromCharCode(...bytes,sum>>8,sum&255)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    }
+    function readTheme(code) {
+      if (typeof code!=='string'||!/^MPG1-[\w-]{59,240}$/.test(code)) return;
+      try {
+        const data=Uint8Array.from(atob(code.slice(5).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+        const name=new TextDecoder('utf-8',{fatal:true}).decode(data.slice(roles.length*3,-2));
+        if (name && family(name)!==name) return;
+        const values={...defaults};
+        roles.forEach((k,i)=>values[k]='#'+Array.from(data.slice(i*3,i*3+3),v=>v.toString(16).padStart(2,'0')).join(''));
+        if (encodeTheme(values,name)===code) return {values,name};
+      } catch { /* Ignore malformed imports without mutating the draft. */ }
+    }
+    function themeLibrary(draft,font,reflect,apply) {
+      const box=make('details','theme-library'),summary=make('summary','',t('My themes & codes','Temalarım ve kodlar'));
+      const name=make('input','theme-name'),code=make('input','theme-code'),list=make('div','theme-list');
+      const note=make('small','theme-feedback');note.setAttribute('role','status');
+      for (const [el,label] of [[name,t('Theme name','Tema adı')],[code,t('Paste a theme code','Tema kodu yapıştır')]]) {
+        el.placeholder=label;el.setAttribute('aria-label',label);el.autocomplete='off';el.spellcheck=false;
+      }
+      name.maxLength=36;
+      const key='themeLibrary';
+      function read() {
+        const rows=decode(setting(key,'[]'));
+        if (Array.isArray(rows)&&rows.every(r=>typeof r?.title==='string'&&r.title.length<=36&&readTheme(r.code))) return rows;
+        note.textContent=t('Cannot read this library. Saved themes are unchanged.','Arşiv okunamadı. Kayıtlı temalar korunuyor.');
+        return null;
+      }
+      function store(rows) {
+        const ok=saveSetting(key,JSON.stringify(rows));draw(rows);
+        note.textContent=ok?t('Library updated on this device.','Bu cihazdaki arşiv güncellendi.'):
+          t('Storage unavailable. Changes last only on this page.','Depolama kullanılamıyor. Değişiklikler yalnızca bu sayfada geçerli.');
+      }
+      function current() {
+        const face=font.value.trim()?family(font.value):'';
+        if (face!==undefined) return encodeTheme(draft,face);
+        note.textContent=t('Choose a valid font first.','Önce geçerli bir font seç.');
+      }
+      function preview(theme,title='') {
+        Object.assign(draft,theme.values);font.value=theme.name;reflect();
+        name.value=title;
+        note.textContent=t('Preview · ','Önizleme · ')+(theme.name||t('System font','Sistem fontu'))+t(' · Apply to use',' · Kullanmak için Uygula');
+      }
+      function draw(rows) {
+        list.replaceChildren();
+        for (const row of rows) {
+          const theme=readTheme(row.code),item=make('div','theme-row');
+          const load=action('',()=>preview(theme,row.title),'theme-load');
+          for(const k of ['bg','accent','link','heart']) {
+            const chip=make('i','');chip.style.background=theme.values[k];load.append(chip);
+          }
+          load.append(make('span','',row.title));load.title=row.title;
+          const remove=action('×',()=>{
+            if (!confirm(t('Delete this saved theme?','Kayıtlı tema silinsin mi?')+'\n'+row.title)) return;
+            const rows=read();if (rows) store(rows.filter(r=>r.title!==row.title||r.code!==row.code));
+          },'theme-delete');
+          remove.setAttribute('aria-label',t('Delete ','Sil ')+row.title);
+          item.append(load,remove);list.append(item);
+        }
+      }
+      const save=action(t('Save','Kaydet'),()=>{
+        const title=name.value.trim();
+        if (!title) {name.focus();note.textContent=name.placeholder;return;}
+        const value=current();if (!value) return;
+        const rows=read();if (!rows) return;
+        const at=rows.findIndex(r=>r.title.toLowerCase()===title.toLowerCase());
+        if (at>=0&&!confirm(t('Replace saved theme?','Kayıtlı tema değiştirilsin mi?')+'\n'+rows[at].title)) return;
+        if (at>=0) rows.splice(at,1);
+        store([{title,code:value},...rows]);
+      },'theme-save');
+      const copy=action(t('Copy code','Kodu kopyala'),async()=>{
+        const value=current();if (!value) return;
+        code.value=value;code.focus();code.select();
+        try {
+          await navigator.clipboard.writeText(value);
+          if(code.value===value) note.textContent=t('Theme code copied.','Tema kodu kopyalandı.');
+        } catch {
+          if(code.value===value) note.textContent=t('Copy the selected code manually.','Seçili kodu elle kopyala.');
+        }
+      },'theme-copy');
+      function invalid(blocked) {
+        save.disabled=copy.disabled=apply.disabled=blocked;
+        code.setAttribute('aria-invalid',String(blocked));
+      }
+      code.oninput=()=>{
+        const value=code.value.trim(),theme=readTheme(value);
+        invalid(!!value&&!theme);
+        if (!theme) {note.textContent=value?t('Invalid or incomplete theme code.','Tema kodu geçersiz veya eksik.'):'';return;}
+        preview(theme);code.value=value;code.focus();code.select();
+      };
+      name.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();save.click();}};
+      const row=(input,button)=>{const el=make('div','theme-row');el.append(input,button);return el;};
+      box.append(summary,row(name,save),row(code,copy),note,list);
+      box.ontoggle=()=>{if (box.open) draw(read()||[]);};
+      return {box,clear:()=>{invalid(false);code.value='';note.textContent='';}};
+    }
     function open() {
       if (editor?.open) return;
       previews.close();
@@ -5639,7 +5746,7 @@
       const controls=new Map();
       const status=make('div','theme-status');status.setAttribute('role','status');
       function reflect() {
-        paint(draft);
+        library.clear();paint(draft);
         presets.forEach(([,values],i)=>buttons.children[i].setAttribute('aria-pressed',
           String(Object.entries({...defaults,...values}).every(([k,v])=>draft[k]===v))));
         const a=hexContrast(draft.bg),b=hexContrast(draft.text);
@@ -5668,6 +5775,7 @@
       font.setAttribute('list','mpg-fonts');font.autocomplete='off';font.maxLength=96;
       const fonts=make('datalist','');fonts.id='mpg-fonts';
       font.oninput=()=>{
+        library.clear();
         const query=font.value.trim().toLowerCase();
         fonts.replaceChildren();status.textContent='';
         if (!query) return;
@@ -5696,8 +5804,9 @@
         finally {body.inert=false;apply.disabled=reset.disabled=false;}
       },'theme-apply');
       font.onkeydown=e=>{if (e.key==='Enter'&&!e.isComposing) {e.preventDefault();apply.click();}};
+      const library=themeLibrary(draft,font,reflect,apply);
       const foot=make('div','theme-foot');foot.append(reset,apply);
-      const body=make('div','theme-body');body.append(buttons,sample,swatches,fontLabel,font,fonts,note,status);
+      const body=make('div','theme-body');body.append(buttons,library.box,sample,swatches,fontLabel,font,fonts,note,status);
       dlg.append(head,body,foot);app.append(dlg);reflect();
       dlg.onclose=()=>{paint(colors);dlg.remove();};dlg.showModal();
     }
@@ -7870,6 +7979,20 @@
     .theme-head h2 {font-size:23px;margin:0;letter-spacing:-.03em}
     .theme-head .theme-close {height:40px;width:40px;font-size:26px}
     .theme-body {padding:18px 22px 6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+    .theme-library {margin-top:12px;font-size:14px}
+    .theme-library summary {cursor:pointer;color:#ffbd81;font-weight:600;padding:6px 0}
+    .theme-row {display:flex;align-items:center;gap:8px;margin-top:6px}
+    .theme-row input {min-width:0;flex:1;background:#100e0d;border:1px solid #fff3;border-radius:3px;padding:9px;color:#fff;font:inherit}
+    .theme-row input.theme-code {font:13px/18px monospace}
+    .theme-row button {min-height:38px;background:#ffffff0c;border:1px solid #fff2;border-radius:3px;padding:6px 12px}
+    .theme-editor button:disabled {opacity:.55;cursor:default}
+    .theme-row button:enabled:hover {border-color:#ffbd81;background:#ffbd8114}
+    .theme-row .theme-load {flex:1;min-width:0;display:flex;align-items:center;gap:2px;justify-content:flex-start}
+    .theme-load i {flex:none;width:12px;height:16px;border:1px solid #fff2}
+    .theme-load span {margin-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .theme-feedback:not(:empty) {display:block;margin-top:8px;color:#ffcf9d}
+    .theme-list {max-height:138px;overflow:auto}
+    .theme-row .theme-delete {font-size:20px;width:38px}
     .theme-palettes {flex-wrap:wrap;gap:7px}
     .theme-palettes button {background:#ffffff09;border:1px solid #fff2;border-radius:3px;padding:8px 11px;gap:7px}
     .theme-palettes button:before {content:"";width:10px;height:10px;background:var(--preset);border-radius:2px;box-shadow:0 0 6px color-mix(in srgb,var(--preset) 25%,transparent)}

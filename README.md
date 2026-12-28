@@ -16,6 +16,8 @@ Combine a genre, start year, minimum MAL score and format. **Show more** keeps y
 
 Open **Customize → Theme studio**, or use the sliders on an anime list. Start with Ember, Tide, Sakura or Graphite. Pick separate colors for the background, glow, panels, fields, text, titles, details, borders, buttons, links, scores, favorites, progress and runes. Changes preview immediately. **Apply** saves them on this device. **Esc** discards the preview.
 
+Open **My themes & codes** to save a named design in this browser. Select a saved palette to preview it. **Copy code** shares the current preview, including all 14 colors and the font family. It leaves out the theme name and account data. Paste an `MPG1-` code to preview the colors and see the font name, then **Apply** to load the font and use the theme. **Esc** cancels the preview. Saving a named copy is independent of applying it.
+
 ![Theme studio with the Tide palette and Open Sans](docs/theme.jpg)
 
 Enter a Google Fonts family name in any letter case. The gallery matches names against a bundled list, so typing a font name stays local. **Apply** loads the selected family. Clear the field and apply to use the system font. Some fonts have limited character or weight support.
@@ -220,7 +222,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.5.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **2.6.0**.
 
 ### Automatic updates from GitHub
 
@@ -291,6 +293,6 @@ When you confirm a list edit, the gallery sends the anime ID, status, watched ep
 
 ## Development
 
-The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs`, `node test/anime.cjs`, `node test/community.cjs`, `node test/writing.cjs`, `node test/discovery.cjs` and `node test/search.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
+The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs`, `node test/anime.cjs`, `node test/community.cjs`, `node test/writing.cjs`, `node test/discovery.cjs`, `node test/search.cjs` and `node test/themes.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
 
 MAL Poster Gallery is an independent project unaffiliated with MyAnimeList.
