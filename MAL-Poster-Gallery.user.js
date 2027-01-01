@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.2.2
+// @version      3.2.3
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -356,7 +356,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.2.2</small>
+          <small id="version">MAL Poster Gallery · 3.2.3</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -3956,7 +3956,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    const version=make('small','pref-version','MAL Poster Gallery · 3.2.2');
+    const version=make('small','pref-version','MAL Poster Gallery · 3.2.3');
     version.append(feedbackLink());prefs.append(lang,hint,version);
     return {apply,hidden};
   }
@@ -7042,9 +7042,9 @@
       88% {opacity:calc(var(--strength)*.85)}
       100% {transform:translate3d(0,-70px,0) rotate(6deg);opacity:0}
     }
-    .mpg-feedback {display:flex;align-items:center;gap:6px;width:fit-content;min-height:30px;margin-top:3px;font-size:13px;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:3px}
+    .mpg-feedback {display:flex;align-items:center;gap:8px;width:fit-content;min-height:34px;margin-top:7px;padding:5px 11px;font-size:13px;font-weight:600;color:inherit;text-decoration:none;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:3px;background:color-mix(in srgb,currentColor 7%,transparent)}
     .mpg-feedback::after {content:'↗';font:16px/1 system-ui}
-    .mpg-feedback:hover,.mpg-feedback:focus-visible {text-decoration-thickness:2px}
+    .mpg-feedback:hover,.mpg-feedback:focus-visible {border-color:color-mix(in srgb,currentColor 52%,transparent);background:color-mix(in srgb,currentColor 14%,transparent)}
     #version {font-weight:650;color:#ffd0ac;border-bottom:1px solid #ffffff1c;padding-bottom:11px}
     #motion-info {color:#ebdbcd;line-height:1.5}
     #motion-tip {display:flex;align-items:center;justify-content:center;gap:12px;padding:0 12px 9px;font-size:14px;color:#ffe4d0}
