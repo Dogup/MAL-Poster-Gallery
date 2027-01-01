@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.2.3
+// @version      3.2.4
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -304,12 +304,14 @@
   };
   function feedbackLink() {
     const a=make('a','mpg-feedback',t('Suggestions & requests','Öneri ve istekler'));
+    a.insertAdjacentHTML('afterbegin',icon('feedback'));
     a.title=t('Open Google Forms in a new tab','Google Formlar’ı yeni sekmede aç');
     a.href='https://forms.gle/kfT164peFMyXTfeh8';
     a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
     return a;
   }
   const drawings = {
+    feedback:'<path d="M8 17.5 3 21V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v6.5a4 4 0 0 1-4 4H8ZM7.5 8.5h9m-9 4H13"/>',
     similar:'<path d="M15 3H7a2 2 0 0 0-2 2v10m3 4H4a2 2 0 0 1-2-2V8"/><rect x="9" y="7" width="12" height="15" rx="2"/><path d="m15 10 1.3 3.2L19 14.5l-2.7 1.3L15 19l-1.3-3.2-2.7-1.3 2.7-1.3Z" fill="currentColor" stroke="none"/>',
     heart:'<path d="M20.4 5.4a5.5 5.5 0 0 0-7.8 0L12 6l-.6-.6a5.5 5.5 0 0 0-7.8 7.8L12 21.5l8.4-8.3a5.5 5.5 0 0 0 0-7.8Z"/>',
     compare:'<circle cx="8.5" cy="12" r="7"/><circle cx="15.5" cy="12" r="7"/><path fill="currentColor" stroke="none" d="M12 6Q19 12 12 18Q5 12 12 6"/>',
@@ -356,7 +358,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.2.3</small>
+          <small id="version">MAL Poster Gallery · 3.2.4</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -3956,7 +3958,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    const version=make('small','pref-version','MAL Poster Gallery · 3.2.3');
+    const version=make('small','pref-version','MAL Poster Gallery · 3.2.4');
     version.append(feedbackLink());prefs.append(lang,hint,version);
     return {apply,hidden};
   }
@@ -7043,7 +7045,7 @@
       100% {transform:translate3d(0,-70px,0) rotate(6deg);opacity:0}
     }
     .mpg-feedback {display:flex;align-items:center;gap:8px;width:fit-content;min-height:34px;margin-top:7px;padding:5px 11px;font-size:13px;font-weight:600;color:inherit;text-decoration:none;border:1px solid color-mix(in srgb,currentColor 28%,transparent);border-radius:3px;background:color-mix(in srgb,currentColor 7%,transparent)}
-    .mpg-feedback::after {content:'↗';font:16px/1 system-ui}
+    .mpg-feedback svg {width:16px;height:16px}
     .mpg-feedback:hover,.mpg-feedback:focus-visible {border-color:color-mix(in srgb,currentColor 52%,transparent);background:color-mix(in srgb,currentColor 14%,transparent)}
     #version {font-weight:650;color:#ffd0ac;border-bottom:1px solid #ffffff1c;padding-bottom:11px}
     #motion-info {color:#ebdbcd;line-height:1.5}
