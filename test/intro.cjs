@@ -115,6 +115,29 @@ const ext=path.resolve(__dirname,'..'),url='https://myanimelist.net/animelist/te
     }
   }
   console.log('OK · background motion choices, reload and visibility controls');
+  await q('#options').click();await q('.sky-picker summary').click();
+  await q('[data-air-choice]').first().waitFor();
+  assert.equal(await q('[data-air-choice]').count(),13);
+  // Simulate a theme saved in another tab while this menu was open.
+  await p.evaluate(()=>{
+    const latest=JSON.parse(localStorage.getItem('mpg.appearance'));
+    latest.colors.accent='#a3de92';latest.style.speed=129;
+    localStorage.setItem('mpg.appearance',JSON.stringify(latest));
+  });
+  await q('[data-air-choice="silk"]').click();
+  assert.equal(await q('#app').getAttribute('data-air'),'silk');
+  const updated=await p.evaluate(()=>JSON.parse(localStorage.getItem('mpg.appearance')));
+  assert.equal(updated.colors.accent,'#a3de92');assert.equal(updated.style.speed,129);
+  await q('#runes').uncheck();await p.reload();await q('#options').click();
+  assert.equal(await q('.sky-picker b').textContent(),'Ethereal flow');
+  assert(!await q('#runes').isChecked());await q('#runes').check();await q('.night-field').waitFor();
+  await q('.sky-picker summary').click();await q('.sky-tune').click();
+  assert.equal(await q('#craft-air').inputValue(),'silk');
+  await q('#craft-air').selectOption('off');await q('.theme-apply').click();
+  await q('.theme-editor').waitFor({state:'detached'});
+  if(!await q('#settings').isVisible())await q('#options').click();
+  assert(!await q('#runes').isChecked());await q('#runes').check();await q('#sky .rune').first().waitFor();
+  console.log('OK · quick motion picker, pause, reload and return from Theme studio');
   await p.evaluate(()=>localStorage.setItem('mpg.intro','random'));
   await p.addInitScript(()=>{
     navigator.locks.request('mpg.intro-pick',()=>new Promise(resolve=>setTimeout(resolve,350)));

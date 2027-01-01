@@ -12,7 +12,9 @@ Open **Customize** or the list’s sliders menu and look for **Opening animation
 
 ## Background motion
 
-In **Theme studio**, open **Scene & atmosphere → Particles** to pick a night sky. **Stars** adds a faint band of stardust with occasional meteors. **Constellations** draws moving links that part around the pointer. **Ethereal flow** bends strands of light, and **Astral clock** turns two sets of orbit rings. Runes, Sky lanterns and Paper butterflies are still available. Adjust brightness, amount, drift and speed, then apply. The background stays behind posters and pauses when the tab is hidden.
+In **Customize** (or **Sort and filter** on lists), click the picture or name under **Background motion**. Pick one of 13 effects. The switch pauses or resumes your selection. Choose **Adjust motion** for brightness, amount, drift and speed. **Opening animation** has its own picker and preview.
+
+**Stars** adds a faint band of stardust with occasional meteors. **Constellations** draws moving links that part around the pointer. **Ethereal flow** bends strands of light, and **Astral clock** turns two sets of orbit rings. Runes, Sky lanterns and Paper butterflies are still available. The background stays behind posters and pauses when the tab is hidden.
 
 ## Find a show by title, year or genre
 
@@ -280,7 +282,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.4**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.5**.
 
 ### Automatic updates from GitHub
 
