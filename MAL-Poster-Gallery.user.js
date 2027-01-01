@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.3.1
+// @version      3.3.2
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -385,11 +385,11 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.3.1</small>
+          <small id="version">MAL Poster Gallery · 3.3.2</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
-          <label class="size">${t('Floating runes','Uçuşan rünler')}<input id="runes" type="checkbox"></label>
+          <label class="size">${t('Background motion','Arka plan hareketi')}<input id="runes" type="checkbox"></label>
           <label class="size">${t('Dial clicks in focus view','Odak görünümünde tık sesi')}<input id="clicks" type="checkbox"></label>
           <small id="motion-info" hidden>${t('Your system prefers less motion. These switches only affect the gallery.','Sistemde hareket azaltma açık. Bu seçimler yalnızca galeriyi etkiler.')}</small>
           <label>${t('Sort by','Sıralama')}<select id="sort"><option value="duet" hidden>${t('Comparison order','Karşılaştırma sırası')}</option><option value="custom" hidden>${t('My order','Özel sıram')}</option><option value="saved" hidden>${t('Recently saved','Son kaydedilen')}</option><option value="score">${t('MAL score','MAL puanı')}</option><option value="popular">${t('Most popular','En popüler')}</option><option value="personal">${t('List owner’s score','Liste sahibinin puanı')}</option><option value="native">${t('List order','Liste sırası')}</option><option value="recent">${t('Recently updated','Son güncellenen')}</option><option value="year">${t('Newest releases','En yeni yapım')}</option><option value="name">${t('Title (A–Z)','Ada göre (A–Z)')}</option></select></label>
@@ -1578,51 +1578,78 @@
           seal+'<path d="'+sigils[id%sigils.length]+'"/></svg>';
         drift.append(rune);
         frag.append(drift);
-        motes.push({drift,rune,x,pushed:false});
+        motes.push({drift,rune,x,turn:id%2?1:-1,dx:0,dy:0,angle:0,side:0,last:''});
       }
     }
     sky.replaceChildren(frag);
   }
+  let lastFlow=0;
   function clearCursor() {
-    cursor=null;
+    cursor=null;lastFlow=0;
     if (evadeFrame) cancelAnimationFrame(evadeFrame);
     clearTimeout(evadeTimer);evadeFrame=evadeTimer=0;
-    for (const mote of motes) if (mote.pushed) {
-      mote.rune.style.transform='';mote.pushed=false;
+    for (const mote of motes) {
+      if(mote.dx || mote.dy || mote.angle)mote.rune.style.transform='';
+      mote.dx=mote.dy=mote.angle=mote.side=0;mote.last='';
     }
   }
-  function repel() {
+  function repel(now) {
     evadeFrame=0;
-    if (!cursor || sky.hidden) return;
-    const radius=138;
-    const changes=[];
-    for (const mote of motes) {
-      const dx=mote.x-cursor.x;
-      if (Math.abs(dx)>radius && !mote.pushed) continue;
-      const box=mote.drift.getBoundingClientRect();
-      const dy=box.top+box.height/2-cursor.y;
-      const dist=Math.hypot(dx,dy);
-      if (dist>=radius && !mote.pushed) continue;
-      const strength=Math.max(0,1-dist/radius);
-      const x=dx/Math.max(dist,1)*strength*39;
-      const y=(dy<0?-1:1)*strength*(25+Math.abs(dy)/Math.max(1,dist)*49);
-      changes.push([mote,strength?'translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0) rotate('+(x*.8).toFixed(1)+'deg)':'']);
+    if (!motes.length || sky.hidden || app.hidden || document.hidden) {clearCursor();return;}
+    const dt=lastFlow?Math.min(.045,Math.max(.001,(now-lastFlow)/1000)):1/60;
+    lastFlow=now;
+    const radius=145,changes=[];
+    let flowing=false;
+    // Measure only adjacent lanes. Offsets never feed back into the rising carrier.
+    for (const m of motes) {
+      const active=m.dx || m.dy || m.angle;
+      let x=0,y=0,angle=0,weight=0;
+      if(cursor && Math.abs(m.x-cursor.x)<radius+18){
+        const box=m.drift.getBoundingClientRect();
+        const dx=box.left+box.width/2-cursor.x,dy=box.top+box.height/2-cursor.y;
+        const d2=dx*dx+dy*dy;
+        if(d2<radius*radius){
+          const edge=1-d2/(radius*radius);
+          weight=edge*edge;
+          // Keep a streamline through the centre, then let it dissolve downstream.
+          if(!m.side)m.side=Math.abs(dx)>3?Math.sign(dx):m.turn;
+          const side=Math.tanh(dx/43)*.63+m.side*.37;
+          const ahead=Math.exp(-dx*dx/2200);
+          x=weight*(48*side+ahead*(m.side*22+dy*.13));
+          y=weight*(Math.tanh(dy/48)*26-13-8*ahead);
+          angle=weight*(side*9-dy*.062);
+          flowing=true;
+        }
+      }
+      if(!weight)m.side=0;
+      if(!active && !weight)continue;
+      // Viscous drag, with no spring or scaling. Identical decay at 60 and 144 Hz.
+      const blend=1-Math.exp(-dt/(weight ? .083 : .185));
+      m.dx+=(x-m.dx)*blend;
+      m.dy+=(y-m.dy)*blend;
+      m.angle+=(angle-m.angle)*(1-Math.exp(-dt/.15));
+      if(!weight && Math.abs(m.dx)+Math.abs(m.dy)+Math.abs(m.angle)<.045){
+        m.dx=m.dy=m.angle=0;changes.push([m,'']);continue;
+      }
+      flowing=true;
+      changes.push([m,'translate3d('+m.dx.toFixed(2)+'px,'+m.dy.toFixed(2)+'px,0) rotate('+m.angle.toFixed(2)+'deg)']);
     }
-    for (const [mote,transform] of changes) {
-      mote.rune.style.transform=transform;mote.pushed=!!transform;
+    for(const [m,transform] of changes)if(transform!==m.last){m.rune.style.transform=transform;m.last=transform;}
+    if(flowing)evadeFrame=requestAnimationFrame(repel);
+    else {
+      lastFlow=0;
+      if(cursor)evadeTimer=setTimeout(queueRepel,165);
     }
-    // A resting pointer still parts passing runes, without a JS animation loop.
-    evadeTimer=setTimeout(queueRepel,240);
   }
   function queueRepel() {
     clearTimeout(evadeTimer);
     if (!evadeFrame) evadeFrame=requestAnimationFrame(repel);
   }
   app.addEventListener('pointermove',e=>{
-    if (sky.hidden || e.pointerType!=='mouse') return;
+    if (!motes.length || sky.hidden || e.pointerType!=='mouse') return;
     cursor={x:e.clientX,y:e.clientY};queueRepel();
   },{passive:true});
-  app.addEventListener('pointerleave',clearCursor);
+  app.addEventListener('pointerleave',()=>{cursor=null;if(!sky.hidden)queueRepel();});
   window.addEventListener('blur',clearCursor);
 
   // A still pointer puts the glass under tension. Build only one fracture,
@@ -3974,7 +4001,7 @@
       save('autoList',on?'on':'off');
       if (on) portal?.show();else portal?.clear?.();
     });
-    for (const [name,label] of [['effects',t('Motion effects','Hareket efektleri')],['runes',t('Floating runes','Uçuşan rünler')]]) {
+    for (const [name,label] of [['effects',t('Motion effects','Hareket efektleri')],['runes',t('Background motion','Arka plan hareketi')]]) {
       const box=toggle('portal-'+name,label,motionEnabled(name),on=>{
         preferences[name]=on?(reduceMotion.matches?'allow':'on'):'off';
         save(motionKeys[name].slice(4),preferences[name]);ctx.refreshMotion();
@@ -3990,7 +4017,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    const version=make('small','pref-version','MAL Poster Gallery · 3.3.1');
+    const version=make('small','pref-version','MAL Poster Gallery · 3.3.2');
     version.append(feedbackLink());prefs.append(lang,hint,version);
     return {apply,hidden};
   }
@@ -5786,7 +5813,7 @@
     const faces={inherit:'inherit',serif:'Georgia, serif',book:'Palatino Linotype, Georgia, serif',mono:'Consolas, monospace',
       narrow:'Impact, Haettenschweiler, sans-serif',round:'Trebuchet MS, sans-serif',modern:'Arial, sans-serif'};
     const schema={
-      scene:scenes,air:['runes','embers','petals','rain','snow','stars','ink','bubbles','off'],
+      scene:scenes,air:['runes','embers','petals','rain','snow','stars','ink','bubbles','off','lanterns','constellations','butterflies'],
       hover:['glass','flame','shine','holo','spark','ink','reflection','off'],
       cut:['classic','etched','petal','notch','ice','arch','book','panel','porthole'],
       finish:['natural','silver','sepia','vivid'],rim:['gilded','double','prism','line','dashed'],
@@ -5890,6 +5917,32 @@
       if (ink) art.innerHTML='<svg viewBox="0 0 1200 640" preserveAspectRatio="xMidYMin slice" width="100%" height="100%">'+ink+'</svg>';
       return art;
     }
+    // Sparse foreground details keep the art behind the covers legible.
+    function atmosphere(layer,air,count) {
+      const maps=[
+        [[9,72],[34,46],[63,58],[93,25],[133,38],[166,8]],
+        [[8,24],[39,67],[86,54],[119,82],[159,32],[126,12],[86,54]],
+        [[12,69],[56,68],[75,28],[104,46],[132,17],[170,45]]
+      ];
+      const groups=air==='constellations'?Math.ceil(count/5):Math.ceil(count/2);
+      for(let i=0;i<groups;i++) {
+        const item=make('div','wisp'),scale=.62+(i*19%17)/26;
+        const x=i<2?(i?92:6):4+((i*61.803)%100)*.92;
+        item.style.cssText='left:'+x+'%;top:'+(air==='lanterns'?0:(i*39.12+17)%82+9)+'%;--size:'+scale+';--fall:'+(22+i*11%21)+'s;--phase:-'+((i*.618+.21)%1*(22+i*11%21))+'s;--turn:'+(i%2?1:-1);
+        if(air==='constellations'){
+          const points=maps[i%maps.length];
+          const stars=points.map(([x,y],n)=>'<circle cx="'+x+'" cy="'+y+'" r="'+(n%3?1.6:2.55)+'"/>').join('');
+          const [a,b]=points[i%5];
+          item.innerHTML='<svg viewBox="0 0 180 100" aria-hidden="true" fill="currentColor"><polyline points="'+points.join(' ')+'" fill="none" stroke="currentColor" stroke-width=".8" opacity=".59"/>'+stars+
+            '<g transform="translate('+a+' '+b+')"><circle fill="none" stroke="currentColor" stroke-width=".65" r="9" opacity=".58"/><path d="M0-12Q1-1 8 0Q1 1 0 12Q-1 1-8 0Q-1-1 0-12"/></g></svg>';
+        } else if(air==='lanterns'){
+          item.innerHTML='<svg viewBox="0 0 36 62" aria-hidden="true" fill="currentColor"><path d="M8 8Q18 4 28 8Q36 20 28 34Q17 39 8 34Q0 20 8 8" opacity=".32"/><path d="M9 6Q18 4 27 6V9H9ZM9 33H27V36Q18 38 9 36Z"/><g fill="none" stroke="currentColor" stroke-width="1"><path d="M9 8Q0 20 9 34M27 8Q36 20 27 34M14 8Q9 21 14 34M22 8Q27 21 22 34M18 36V46M16 49V55M18 48V60M20 49V55"/><path d="M18 14L22 21L18 27L14 21Z"/></g><path d="M18 42L21 46L18 50L15 46Z"/></svg>';
+        } else {
+          item.innerHTML='<b></b><b></b>';
+        }
+        layer.append(item);
+      }
+    }
     let lastSky='';
     function renderStyle(v) {
       const el=app.style,set=(k,val)=>el.setProperty('--ws-'+k,val);
@@ -5914,7 +5967,9 @@
         ambient.prepend(scenery(v.scene));
         if (!['off','runes'].includes(v.air)) {
           const layer=make('div','weather');
-          for(let i=0;i<v.count;i++) {
+          layer.setAttribute('aria-hidden','true');
+          if(['lanterns','constellations','butterflies'].includes(v.air))atmosphere(layer,v.air,v.count);
+          else for(let i=0;i<v.count;i++) {
             const flake=make('i','');
             flake.style.cssText='left:'+(i*61.803%100)+'%;--phase:-'+(i*23%37)+'s;--fall:'+(7+i*29%11)+'s;--sz:'+(3+i%5)+'px';
             layer.append(flake);
@@ -5954,7 +6009,8 @@
           }
         }
         if (select) for (const choice of rule) {
-          const opt=make('option','',choice[0].toUpperCase()+choice.slice(1));opt.value=choice;el.append(opt);
+          const airLabel=key==='air'&&({lanterns:t('Sky lanterns','Gökyüzü fenerleri'),constellations:t('Constellations','Takımyıldızlar'),butterflies:t('Paper butterflies','Kâğıt kelebekler')})[choice];
+          const opt=make('option','',airLabel||choice[0].toUpperCase()+choice.slice(1));opt.value=choice;el.append(opt);
         } else if (Array.isArray(rule)) {
           el.type='range';el.min=rule[1];el.max=rule[2];row.append(meter);
         } else if (key==='image'||key==='titleFont') {
@@ -7014,7 +7070,7 @@
     const names=['Ember Seal','Vermilion Sky','Azure Sight','Moon Sever','Astral Tide'];
     const current=()=>{const value=setting('intro');return names.includes(value)||value==='random'||value==='off'?value:names[0];};
     let stop=null,attempted=false,resumeAt=null,started=null;
-    let lastPreview='',running='',paused='',pending=null,lastDrawn=0;
+    let lastPreview='',running='',paused='',pending=null,lastDrawn=0,preparing=false;
     const randomScene=last=>{
       const candidates=names.filter(name=>name!==last);
       return candidates[Math.floor(Math.random()*candidates.length)];
@@ -7080,7 +7136,8 @@
       const events=new AbortController(),options={signal:events.signal,capture:true};
       let raf=0,timer=0,draw;
       function finish() {
-        events.abort();clearTimeout(timer);cancelAnimationFrame(raf);cover.remove();stop=null;started=null;
+        events.abort();clearTimeout(timer);cancelAnimationFrame(raf);cover.remove();stop=null;started=null;preparing=false;
+        if(offset!==null && !root.activeElement && !app.hidden && !hasDialog())scroller.focus({preventScroll:true});
       }
       stop=finish;
       function size() {
@@ -7097,7 +7154,7 @@
       document.addEventListener('visibilitychange',finish,options);
       reduceMotion.addEventListener('change',finish,options);
       const position=openingClock(offset??0,offset?lastDrawn:0);
-      const start=performance.now()-(offset??0);
+      let start=performance.now()-(offset??0);
       if(offset!==null)started=start;
       function frame(now) {
         const elapsed=Math.max(0,now-start);
@@ -7109,15 +7166,46 @@
           raf=requestAnimationFrame(frame);
         } catch {finish();}
       }
-      timer=setTimeout(finish,2650-(offset??0));
+      // Compile the selected scene's drawing paths under the existing loading mark.
+      // Compositing matters here: hidden canvases can defer rasterization to playback.
+      function prepare() {
+        const samples=[2140,860,1710,330];
+        const mark=loadingRoot.querySelector('svg').cloneNode(true);
+        cover.append(mark);cover.dataset.preparing='art';
+        preparing=true;
+        let part=0,steady=0,previous=performance.now();
+        function warm() {
+          if(!cover.isConnected || app.hidden){finish();return;}
+          const now=performance.now();
+          if(part<samples.length){
+            try {draw(canvas,index,samples[part++]);} catch {finish();return;}
+          } else steady=now-previous<40?steady+1:0;
+          previous=now;
+          // Composite the gallery before the fade, while the mask is still in place.
+          if(cover.dataset.preparing==='art' && (steady>=3 || now-start>=980)){
+            cover.dataset.preparing='gallery';steady=0;
+          }
+          if(steady<4 && now-start<1250){
+            raf=requestAnimationFrame(warm);
+            return;
+          }
+          mark.remove();delete cover.dataset.preparing;preparing=false;
+          start=started=performance.now();
+          clearTimeout(timer);timer=setTimeout(finish,2650);
+          frame(start);
+        }
+        warm();
+      }
+      timer=setTimeout(finish,offset===0?3900:2650-(offset??0));
       try {
-        size();draw=createIntroRenderer();root.append(cover);frame(performance.now());
+        size();draw=createIntroRenderer();root.append(cover);
+        if(offset===0)prepare();else frame(performance.now());
       } catch {finish();}
     }
     function visible(open,blocked=false) {
       if(!open){
         paused=running;
-        resumeAt=blocked && started!==null ? performance.now()-started : null;
+        resumeAt=blocked && started!==null ? (preparing?0:performance.now()-started) : null;
         stop?.();return;
       }
       if(nativeFirst || document.hidden)return;
@@ -7790,6 +7878,10 @@
     svg {width:21px;height:21px;flex:none;display:block}
     .sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}
     .intro-wait,.intro-screen {position:fixed;inset:0;z-index:2147483647;background:#100e0c;color:#fff;width:100%;height:100%;overflow:hidden}
+    .intro-screen[data-preparing] {opacity:.99}
+    .intro-screen[data-preparing] canvas {opacity:.005}
+    .intro-screen[data-preparing] svg {position:absolute;width:44px;height:44px;opacity:.88}
+    #app:has(~ .intro-screen[data-preparing="art"]) {visibility:hidden}
     .intro-screen canvas {width:100%;height:100%;display:block}
     .intro-screen span {position:absolute;bottom:18px;right:18px;font-size:12px;background:#100e0cb8;color:white;padding:6px 10px;border-radius:3px}
     .intro-options {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:start;margin:10px 0;text-align:left}
@@ -7814,7 +7906,7 @@
     .ambient:before {left:-38vh;top:-28vh}
     .ambient:after {right:-42vh;bottom:-31vh;transform:scale(1.3);opacity:.63}
     .drift {position:absolute;top:0;translate:-50% 0;color:var(--ink);animation:floatUp linear infinite}
-    .rune {transition:transform .47s var(--ease)}
+    .rune {transform-origin:50% 50%}
     .rune svg {width:100%;height:auto;filter:drop-shadow(0 0 4px currentColor)}
     .rune:before,.rune:after {position:absolute;content:"";left:50%}
     .rune:before {top:calc(100% + 7px);height:35px;width:1px;background:linear-gradient(currentColor,transparent);opacity:.48}
@@ -9397,6 +9489,22 @@
     [data-air=stars] .weather i {clip-path:polygon(50% 0,61% 42%,100% 50%,61% 58%,50% 100%,39% 58%,0 50%,39% 42%);width:14px;height:14px;animation-direction:reverse}
     [data-air=ink] .weather i {width:2px;height:49px;border-radius:0}
     [data-air=bubbles] .weather i {background:none;border:1px solid currentColor;box-shadow:inset 2px 2px 2px #cfffff91;width:calc(var(--sz)*2);height:calc(var(--sz)*2);animation-direction:reverse}
+    .wisp {position:absolute;pointer-events:none;opacity:.58;scale:var(--size);animation:ws-gaze calc(var(--fall)*var(--ws-speed)) ease-in-out var(--phase) infinite alternate}
+    .wisp svg {width:100%;height:100%;display:block;overflow:visible}
+    [data-air=constellations] .wisp {width:clamp(116px,15vw,275px);aspect-ratio:1.8;translate:-50% -50%;rotate:calc(var(--turn)*23deg)}
+    [data-air=constellations] .wisp:nth-child(3n) {rotate:-61deg}
+    [data-air=lanterns] .wisp {width:28px;height:48px;translate:-50% 0;animation-name:ws-rise;animation-direction:normal;animation-timing-function:linear}
+    [data-air=lanterns] .wisp:before {content:"";position:absolute;inset:-26px -29px -10px;opacity:.32;background:radial-gradient(ellipse closest-side,currentColor,transparent)}
+    [data-air=lanterns] .wisp svg {transform-origin:50% 10%;animation:ws-rock calc(4.6s*var(--ws-speed)) ease-in-out var(--phase) alternate infinite}
+    [data-air=butterflies] .wisp {width:32px;height:26px;animation:ws-float calc(var(--fall)*.68*var(--ws-speed)) ease-in-out var(--phase) alternate infinite}
+    [data-air=butterflies] .wisp b {position:absolute;inset:0 50% 0 0;clip-path:polygon(0 0,63% 18%,100% 58%,83% 80%,61% 100%,28% 87%,47% 60%,13% 49%);background:linear-gradient(38deg,transparent,currentColor 45%,transparent 46%,currentColor 49%,currentColor 87%,transparent);transform-origin:100% 60%;animation:ws-fold calc(1.85s*var(--ws-speed)) ease-in-out var(--phase) infinite}
+    [data-air=butterflies] .wisp b+b {scale:-1 1}
+    [data-air=butterflies] .wisp:after {content:"";position:absolute;top:61%;left:48%;width:2px;height:2px;border-radius:50%;background:currentColor;box-shadow:0 0 10px 2px currentColor,-8px 18px 1px currentColor,2px 29px 2px currentColor}
+    @keyframes ws-gaze {from{opacity:.29;transform:translateY(0) rotate(-4deg)}55%{opacity:.77}to{opacity:.38;transform:translateY(calc(-.7*var(--ws-travel))) rotate(5deg)}}
+    @keyframes ws-rise {0%{transform:translate(0,105vh);opacity:0}15%,78%{opacity:.66}50%{transform:translate(calc(var(--turn)*var(--ws-travel)),46vh)}100%{transform:translate(0,-9vh);opacity:0}}
+    @keyframes ws-rock {from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}
+    @keyframes ws-fold {0%,100%{transform:scaleX(.96)}42%{transform:scaleX(.29)}63%{transform:scaleX(.76)}78%{transform:scaleX(.58)}}
+    @keyframes ws-float {0%{opacity:.07;transform:translate(0,7vh) rotate(19deg)}30%{opacity:.64;transform:translate(calc(var(--turn)*var(--ws-travel)),-2vh) rotate(-32deg)}67%{opacity:.45;transform:translate(calc(var(--turn)*var(--ws-travel)*-.5),-6vh) rotate(11deg)}100%{opacity:.13;transform:translate(0,-12vh) rotate(-24deg)}}
     @keyframes ws-fall {0%{transform:translate(0,-8vh)} 48%{transform:translate(var(--ws-travel),48vh) rotate(170deg)}100%{transform:translate(0,105vh) rotate(390deg)}}
     @keyframes ws-rain {from{transform:translate(0,-12vh) rotate(14deg)}to{transform:translate(-27vh,110vh) rotate(14deg)}}
     #app[data-styled] :is(.frame,.poster,.cover-face,.slide,.show-key) {border-radius:var(--ws-radius)}

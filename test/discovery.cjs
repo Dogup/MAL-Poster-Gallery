@@ -35,7 +35,9 @@ async function run(){
    return send(page('<a href="/manga/87"><img alt="Book" style="width:80px;height:100px"></a><a href="'+base+'"><img alt="Orbit" style="width:80px;height:100px"></a>'));
   });
   const topic='/forum/?topicid=7',boardURL='/forum/?animeid=87';
-  await go(topic);await click('.poll-results');await q('.poll-meter').first().waitFor();assert.equal(posts.length,0);
+  await go(topic);await q('.poll-results').first().waitFor();
+  if(await q('.intro-screen').isVisible())await p.keyboard.press('Escape');
+  await click('.poll-results');await q('.poll-meter').first().waitFor();assert.equal(posts.length,0);
   await click('.poll-back');await click('.poll-option');assert.equal(posts.length,0);
   await click('.poll-submit');await q('.poll-meter').first().waitFor();
   assert.deepEqual(posts,[['/forum/7/vote/option',{option_id:'20',csrf_token:'example'}]]);

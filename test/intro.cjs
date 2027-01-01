@@ -10,9 +10,11 @@ const ext=path.resolve(__dirname,'..'),url='https://myanimelist.net/animelist/te
   await p.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html',body:'<body data-owner-name="test"><table class="list-table" data-items="[]"></table></body>'}):r.abort());
   const screen=q('.intro-screen'),choice=q('.intro-options summary'),play=q('.intro-preview');
   const choose=async name=>{await choice.click();await q('[data-intro="'+name+'"]').click()};
-  await p.goto(url);await screen.waitFor();const start=Date.now();
+  await p.goto(url);await screen.waitFor();
+  await q('.intro-screen:not([data-preparing])').waitFor();const start=Date.now();
   assert.equal(await screen.getAttribute('data-scene'),'Ember Seal');
   await screen.waitFor({state:'detached'});const duration=Date.now()-start;
+  assert(await q('#scroll').evaluate(el=>el.getRootNode().activeElement===el));
   assert(duration>1800&&duration<3650);
   await p.reload();await q('#options').click({timeout:1400});assert.equal(await screen.count(),0);
   console.log('OK · first view and repeat navigation',duration);
@@ -81,6 +83,19 @@ const ext=path.resolve(__dirname,'..'),url='https://myanimelist.net/animelist/te
     },[width,height],{timeout:1500});
   }
   await p.keyboard.press('Escape');
+  await p.evaluate(()=>localStorage.setItem('mpg.intro','off'));await p.reload();
+  for(const air of ['lanterns','constellations','butterflies']){
+    await q('#options').click();await q('.theme-open').click();
+    await q('.craft-group summary').first().click();
+    await q('#craft-air').selectOption(air);
+    await q('.theme-apply').click();await p.reload();await q('.weather .wisp').first().waitFor();
+    assert.equal(await q('#app').getAttribute('data-air'),air);
+    assert(await q('.weather').evaluate(el=>el.getAnimations({subtree:true}).length>0));
+    await q('#options').click();await q('#runes').uncheck();assert(!await q('.weather').isVisible());
+    await q('#runes').check();await q('#options').click();
+  }
+  console.log('OK · background motion choices, reload and visibility controls');
+  await p.evaluate(()=>localStorage.setItem('mpg.intro','random'));
   await p.addInitScript(()=>{
     navigator.locks.request('mpg.intro-pick',()=>new Promise(resolve=>setTimeout(resolve,350)));
     const install=()=>{

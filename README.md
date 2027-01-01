@@ -6,9 +6,13 @@
 
 ## Choose your opening
 
-The first gallery view in a tab opens with **Ember Seal**. Watch the runes resolve into MyAnimeList or click anywhere to skip. You can also press Esc. The animation lasts 2.4 seconds and stays out of the way on subsequent pages.
+The first gallery view in a tab opens with **Ember Seal**. Watch the runes resolve into MyAnimeList or click anywhere to skip. You can also press Esc. On a cold start, the loading mark stays up briefly while the browser prepares the selected artwork. You can skip this step and the animation together. The animation lasts 2.4 seconds and stays out of the way on subsequent pages.
 
 Open **Customize** or the list’s sliders menu and look for **Opening animation**. Pick Ember Seal, Vermilion Sky, Azure Sight, Moon Sever or Astral Tide, or choose **Off**. Select **Random** for a new scene on each visit or reload. Random skips the previous opening, including across tabs. Browsing between MAL pages stays uninterrupted. Previewing scenes leaves the automatic rotation alone. The selection stays in this browser. Automatic playback follows your motion settings. All five scenes are drawn locally without media downloads. The animation and its individual layers scale to your screen.
+
+## Background motion
+
+In **Theme studio**, open **Scene & atmosphere → Particles** to switch from runes to Sky lanterns, Constellations or Paper butterflies. Adjust brightness, amount, drift and speed, then apply. The background stays behind posters and pauses when the tab is hidden.
 
 ## Find a show by title, year or genre
 
@@ -276,7 +280,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.1**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.2**.
 
 ### Automatic updates from GitHub
 

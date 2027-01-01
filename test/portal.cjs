@@ -45,6 +45,8 @@ async function run(){
     const value=async(s,text)=>$(s).filter({hasText:text}).first().waitFor({state:'visible'});
     const fit=async()=>assert.deepEqual(await $('#scroll').evaluate(e=>[e,...e.querySelectorAll('section,.section-head')].filter(n=>n.clientWidth&&n.scrollWidth>n.clientWidth+2).map(n=>n.className)),[]);
     await page.goto(profile);
+    await $('#app').waitFor();
+    if(await $('.intro-screen').isVisible())await page.keyboard.press('Escape');
     await value('.sync-value','63%'); // five of eight common ratings are close
     await value('[data-pair="both"]','8');
     await value('[data-pair="shared"]','2'); // type + id, no duplicate clones or different media
