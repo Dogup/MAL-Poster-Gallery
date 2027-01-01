@@ -8,7 +8,7 @@
 
 The first gallery view in a tab opens with **Ember Seal**. Watch the runes resolve into MyAnimeList or click anywhere to skip. You can also press Esc. The animation lasts 2.4 seconds and stays out of the way on subsequent pages.
 
-Open **Customize** or the list’s sliders menu and look for **Opening animation**. Preview Ember Seal, Vermilion Sky, Azure Sight, Moon Sever or Astral Tide, or choose **Off**. The selection stays in this browser. Automatic playback follows your motion settings. All five scenes are drawn locally without media downloads.
+Open **Customize** or the list’s sliders menu and look for **Opening animation**. Pick Ember Seal, Vermilion Sky, Azure Sight, Moon Sever or Astral Tide, or choose **Off**. Select **Random** for a new scene on each visit or reload. Random skips the previous opening, including across tabs. Browsing between MAL pages stays uninterrupted. Previewing scenes leaves the automatic rotation alone. The selection stays in this browser. Automatic playback follows your motion settings. All five scenes are drawn locally without media downloads. The animation and its individual layers scale to your screen.
 
 ## Find a show by title, year or genre
 
@@ -276,7 +276,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.1**.
 
 ### Automatic updates from GitHub
 

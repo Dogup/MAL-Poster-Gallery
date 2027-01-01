@@ -40,5 +40,61 @@ const ext=path.resolve(__dirname,'..'),url='https://myanimelist.net/animelist/te
   assert.equal(await screen.getAttribute('data-scene'),'Moon Sever');
   await screen.waitFor({state:'detached'});assert.deepEqual(errors,[]);
   console.log('OK · off, reduced motion and consent handoff');
+  await q('#options').click();await choose('random');
+  const previous=()=>p.evaluate(()=>localStorage.getItem('mpg.lastIntro'));
+  let last=await previous(),seen=[];
+  const read=async page=>{
+    const shot=page.locator('.intro-screen');
+    await shot.waitFor();
+    const name=await shot.getAttribute('data-scene');
+    assert(['Ember Seal','Vermilion Sky','Azure Sight','Moon Sever','Astral Tide'].includes(name));
+    assert.notEqual(last,name);last=name;seen.push(name);
+    assert.equal(await previous(),name);
+  };
+  const second=await ctx.newPage();
+  await second.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html',body:'<body data-owner-name="test"><table class="list-table" data-items="[]"></table></body>'}):r.abort());
+  await second.goto(url);await read(second);await second.close();
+  for(let i=0;i<10;i++){
+    await p.reload();await read(p);
+    if(i===0){
+      await p.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<div id="qc-cmp2-main"><button role="dialog">Consent</button></div>'));
+      await screen.waitFor({state:'detached'});
+      await p.evaluate(()=>document.querySelector('#qc-cmp2-main').remove());
+      await screen.waitFor();assert.equal(await screen.getAttribute('data-scene'),last);
+    }
+    await p.keyboard.press('Escape');
+  }
+  assert(!seen.some((s,i)=>s===seen[i-1]));
+  await p.goto(url,{referer:'https://myanimelist.net/profile/test'});await q('#app').waitFor();
+  await p.waitForTimeout(200);assert.equal(await screen.count(),0);
+  await q('#options').click();assert.equal(await choice.locator('b').textContent(),'Random');
+  await play.click();await screen.waitFor();const first=await screen.getAttribute('data-scene');
+  await p.keyboard.press('Escape');await play.click();await screen.waitFor();
+  assert.notEqual(await screen.getAttribute('data-scene'),first);assert.equal(await previous(),last);
+  console.log('OK · random rotation across tabs and reloads, resume, internal links and independent previews');
+  for(const [width,height] of [[640,360],[1920,1080],[3840,2160],[390,844]]){
+    if(!(await screen.isVisible()))await play.click();
+    await p.setViewportSize({width,height});
+    await p.waitForFunction(([w,h])=>{
+      const el=document.querySelector('#anime-sahne')?.shadowRoot?.querySelector('.intro-screen canvas');
+      return el&&el.width<=w&&el.height<=h&&el.width*el.height<=2363000&&Math.abs(el.width/el.height-w/h)<.005&&(w>1920||el.width===w);
+    },[width,height],{timeout:1500});
+  }
+  await p.keyboard.press('Escape');
+  await p.addInitScript(()=>{
+    navigator.locks.request('mpg.intro-pick',()=>new Promise(resolve=>setTimeout(resolve,350)));
+    const install=()=>{
+      if(!document.querySelector('#anime-sahne'))return;
+      watch.disconnect();
+      document.body.insertAdjacentHTML('beforeend','<div id="qc-cmp2-main"><button role="dialog">Wait</button></div>');
+    };
+    const watch=new MutationObserver(install);watch.observe(document,{childList:true,subtree:true});
+  });
+  await p.reload();await q('#qc-cmp2-main').waitFor();await p.waitForTimeout(410);
+  assert.equal(await screen.count(),0);
+  await p.evaluate(()=>document.querySelector('#qc-cmp2-main').remove());
+  await read(p);
+  assert.equal(await q('.intro-wait').count(),0);
+  assert.deepEqual(errors,[]);console.log('OK · adaptive canvas for small, Full HD, 4K and portrait viewports');
  } finally {await ctx.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
