@@ -73,5 +73,37 @@ const ext=path.resolve(__dirname,'..'),mal='https://myanimelist.net';
   assert(await dlg.evaluate(el=>el.scrollWidth<=el.clientWidth));await click('.theme-reset');await click('.theme-apply');await dlg.waitFor({state:'hidden'});
   await click('#find');await q('.search input').fill('Moon');assert.match(await q('#find-anime').getAttribute('href'),/anime.php\?q=Moon/);
   assert.deepEqual(errors,[]);console.log('OK · mobile list settings, reset and handoff to MAL catalog');
+  // Simulate a response that sent its headers but never finished the search HTML.
+  const plain=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
+  try {
+   const u=await plain.newPage();
+   await u.route('**/*',r=>r.request().isNavigationRequest()?r.fulfill({contentType:'text/html',body:page('')}):r.abort());
+   await u.addInitScript(()=>{
+    const delay=window.setTimeout;
+    window.setTimeout=(fn,ms,...args)=>delay(fn,ms===18000?100:ms,...args);
+    window.fetch=async(url,{signal})=>({
+     ok:true,text:()=>new Promise((resolve,reject)=>{
+      signal.addEventListener('abort',()=>{window.cancelled=true;reject(signal.reason);},{once:true});
+     })
+    });
+   });
+   await u.goto(mal+'/anime.php');
+   await u.addScriptTag({path:path.join(ext,'MAL-Poster-Gallery.user.js')});
+   await u.locator('.finder-retry').waitFor({timeout:2500});
+   assert.equal(await u.evaluate(()=>window.cancelled),true);
+   assert.equal(await u.locator('.finder-grid').getAttribute('aria-busy'),null);
+   console.log('OK · userscript stops a stalled search body and offers retry');
+  } finally {await plain.close();}
+  const feedback=q('.mpg-feedback');
+  for (const [url,button,label] of [['/anime.php','#customize','Suggestions & requests'],['/animelist/test','#options','Öneri ve istekler']]) {
+   if(button==='#options')await p.evaluate(()=>localStorage.setItem('anime-sahne.language','tr'));
+   await go(url);await click(button);
+   const link=feedback.filter({hasText:label});
+   await link.waitFor();assert.equal(await link.getAttribute('href'),'https://forms.gle/kfT164peFMyXTfeh8');
+   assert.equal(await link.getAttribute('target'),'_blank');
+   assert.equal(await link.getAttribute('rel'),'noopener noreferrer');
+   assert(await link.evaluate(a=>a.parentElement.scrollWidth<=a.parentElement.clientWidth));
+  }
+  assert.deepEqual(errors,[]);console.log('OK · feedback in both menus, English and Turkish on mobile');
  }finally{await ctx.close()}
 })().catch(e=>{console.error(e.stack.slice(0,675));process.exitCode=1});

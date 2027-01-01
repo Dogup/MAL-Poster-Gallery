@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.2.1
+// @version      3.2.2
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -240,7 +240,7 @@
       const target=new URL(url,location.origin);
       if (target.origin!==location.origin || target.username || target.password) throw Error('Unexpected MAL address');
       const r=await fetch(target.href,{mode:'same-origin',credentials:'same-origin',redirect:'error',signal:controller.signal,cache:'no-store'});
-      if (format==='search' && (r.ok || r.status===404)) return r.text();
+      if (format==='search' && (r.ok || r.status===404)) return await r.text();
       if (!r.ok) throw new Error('List request failed');
       return await r[format]();
     } finally {
@@ -302,6 +302,13 @@
     if (text!=null) el.textContent=text;
     return el;
   };
+  function feedbackLink() {
+    const a=make('a','mpg-feedback',t('Suggestions & requests','Öneri ve istekler'));
+    a.title=t('Open Google Forms in a new tab','Google Formlar’ı yeni sekmede aç');
+    a.href='https://forms.gle/kfT164peFMyXTfeh8';
+    a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';
+    return a;
+  }
   const drawings = {
     similar:'<path d="M15 3H7a2 2 0 0 0-2 2v10m3 4H4a2 2 0 0 1-2-2V8"/><rect x="9" y="7" width="12" height="15" rx="2"/><path d="m15 10 1.3 3.2L19 14.5l-2.7 1.3L15 19l-1.3-3.2-2.7-1.3 2.7-1.3Z" fill="currentColor" stroke="none"/>',
     heart:'<path d="M20.4 5.4a5.5 5.5 0 0 0-7.8 0L12 6l-.6-.6a5.5 5.5 0 0 0-7.8 7.8L12 21.5l8.4-8.3a5.5 5.5 0 0 0 0-7.8Z"/>',
@@ -349,7 +356,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.2.1</small>
+          <small id="version">MAL Poster Gallery · 3.2.2</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -3949,7 +3956,8 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    prefs.append(lang,hint,make('small','pref-version','MAL Poster Gallery · 3.2.1'));
+    const version=make('small','pref-version','MAL Poster Gallery · 3.2.2');
+    version.append(feedbackLink());prefs.append(lang,hint,version);
     return {apply,hidden};
   }
 
@@ -6949,7 +6957,10 @@
     showPortal(ctx);
   }
   const look=appearance();
-  if (match) panel.prepend(look.button(),look.gallery());
+  if (match) {
+    panel.prepend(look.button(),look.gallery());
+    $('#version').append(feedbackLink());
+  }
   const previews=quickPreviews(account() || (match && ['1','true'].includes(document.body.dataset.owner)?owner:''));
   try {
     if (previewOnly) {
@@ -7031,6 +7042,9 @@
       88% {opacity:calc(var(--strength)*.85)}
       100% {transform:translate3d(0,-70px,0) rotate(6deg);opacity:0}
     }
+    .mpg-feedback {display:flex;align-items:center;gap:6px;width:fit-content;min-height:30px;margin-top:3px;font-size:13px;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:3px}
+    .mpg-feedback::after {content:'↗';font:16px/1 system-ui}
+    .mpg-feedback:hover,.mpg-feedback:focus-visible {text-decoration-thickness:2px}
     #version {font-weight:650;color:#ffd0ac;border-bottom:1px solid #ffffff1c;padding-bottom:11px}
     #motion-info {color:#ebdbcd;line-height:1.5}
     #motion-tip {display:flex;align-items:center;justify-content:center;gap:12px;padding:0 12px 9px;font-size:14px;color:#ffe4d0}

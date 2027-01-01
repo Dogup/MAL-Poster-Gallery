@@ -2,7 +2,7 @@
 
 **Turn MyAnimeList into a poster gallery.** Pick a show for tonight, see how your ratings compare with a friend’s, and browse any anime list you can access. Available as a browser extension or userscript. English by default, with Turkish in settings.
 
-**[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
+**[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Suggestions & feature requests](https://forms.gle/kfT164peFMyXTfeh8) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
 ## Find a show by title, year or genre
 
@@ -270,7 +270,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.2.1**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.2.2**.
 
 ### Automatic updates from GitHub
 
@@ -322,6 +322,8 @@ This build is unsigned. Firefox removes the temporary installation when it resta
 English is the default. Titles use the English name when available, with the original name searchable too. The gallery starts with MAL score unless you have an active custom order. Choose **List order** to follow the order returned by MAL. Links to a specific watch status open with that status selected. Other MAL filters are not imported.
 
 ## Privacy and compatibility
+
+[Suggestions & requests](https://forms.gle/kfT164peFMyXTfeh8) opens Google Forms in a separate tab from **Customize** or the list’s settings menu. The gallery doesn’t prefill your MAL details or send feedback automatically. Please leave out passwords and private account information.
 
 The gallery runs on the MAL homepage, profile roots, anime lists, anime titles, seasons, top anime, characters, supported voice actor pages, forums and anime reviews. On other MAL paths, the script can attach a preview to recognizable anime image links while leaving the original layout in place. It skips login and account forms. It loads images from MAL’s CDN. The toolbar shortcut opens a dedicated MAL URL and follows the account link in the site header. No cookie permission is needed.
 
