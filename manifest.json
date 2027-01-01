@@ -3,7 +3,7 @@
   "name": "MAL Poster Gallery",
   "homepage_url": "https://github.com/Dogup/MAL-Poster-Gallery",
   "description": "Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "content_scripts": [
     {
       "matches": [

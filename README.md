@@ -18,9 +18,13 @@ In **Customize** (or **Sort and filter** on lists), click the picture or name un
 
 ## Find by genre
 
-Choose a genre on Home to browse matches. **Unwatched** combines your plans with the first page of MAL’s genre catalog. **Watched** uses your own history, including partially watched shows. **More picks** moves through the remaining matches. The watch filters appear when your MAL list is available.
+On Home, choose a genre and use **+ Add genre** to narrow the results. **Fantasy + Adventure** only shows titles tagged with **both** genres. Remove individual tags with **×** or choose **Clear** to start again.
 
-The genre must match. Your ratings, favorites, other shared genres and MAL scores influence the order. Low ratings and dropped shows reduce the weight of similar tags. Obvious numbered sequels are skipped in new discoveries, though title matching cannot identify every sequel. Only the requested genre goes to MAL for catalog lookup. Ranking runs in the browser.
+**Unwatched** combines your plans with every available page of a matching MAL genre catalog. The first picks appear while the remaining pages load. You can pause, resume or retry a failed page without losing the results. **Watched** uses your own history, including partially watched shows. Both filters require a readable MAL list. **Previous** and **More picks** page through matches. If you are browsing a row when the order changes, **Update picks** brings you back to the latest ranking.
+
+Ranking runs locally. It weighs your ratings relative to your usual scores, favorites, companion genres, format and MAL ratings. Dropped shows and low ratings reduce the weight of similar tags. A small audience lowers confidence in a rating. The top picks favor variety across series. New discoveries skip unaired titles and obvious numbered sequels, though title matching cannot identify every sequel.
+
+The gallery requests one genre page at a time from MAL and checks the other selected genres in your browser. To avoid repeated downloads, it reuses public catalog metadata for up to 12 hours in IndexedDB on the MAL site. That cache excludes personal scores, watch history and whole HTML pages. You can clear it through the browser’s MAL site data controls, which can also reset other site settings.
 
 ## Find a show by title, year or genre
 
@@ -288,7 +292,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.4.0**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.4.1**.
 
 ### Automatic updates from GitHub
 
