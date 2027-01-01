@@ -4,6 +4,12 @@
 
 **[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Suggestions & feature requests](https://forms.gle/kfT164peFMyXTfeh8) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
+## Choose your opening
+
+The first gallery view in a tab opens with **Ember Seal**. Watch the runes resolve into MyAnimeList or click anywhere to skip. You can also press Esc. The animation lasts 2.4 seconds and stays out of the way on subsequent pages.
+
+Open **Customize** or the list’s sliders menu and look for **Opening animation**. Preview Ember Seal, Vermilion Sky, Azure Sight, Moon Sever or Astral Tide, or choose **Off**. The selection stays in this browser. Automatic playback follows your motion settings. All five scenes are drawn locally without media downloads.
+
 ## Find a show by title, year or genre
 
 Press **/** in the gallery header and start typing. Matching posters appear as you type. Press **Enter** for the full [anime search](https://myanimelist.net/anime.php), or choose **Anime search & filters** to browse without a title. In an anime list, **/** still filters the list locally. Choose **Search MAL** there to carry the title into the catalog.
@@ -270,7 +276,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.2.5**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.0**.
 
 ### Automatic updates from GitHub
 

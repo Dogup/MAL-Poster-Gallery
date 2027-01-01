@@ -29,7 +29,9 @@ async function main(){
   });
   const go=s=>p.goto(mal+s),open=async()=>{await click('#show-manage');await q('#mpg-episodes').waitFor();};
   const fit=()=>q('#scroll').evaluate(e=>e.scrollWidth<=e.clientWidth+1);
-  await go(url);await open();await click('#mpg-plus');await click('[data-rating="9"]');
+  await go(url);await q('#show-manage').waitFor();
+  if(await q('.intro-screen').isVisible())await p.keyboard.press('Escape');
+  await open();await click('#mpg-plus');await click('[data-rating="9"]');
   assert.equal(writes.length,0);await q('#mpg-save').evaluate(el=>el.click());assert.equal(writes.length,0);
   await click('#mpg-save');await q('.list-editor').waitFor({state:'detached'});
   assert.deepEqual(writes,[[mal+'/ownlist/anime/edit.json',{anime_id:87,status:1,score:9,num_watched_episodes:5,csrf_token:'example'}]]);
