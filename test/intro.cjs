@@ -9,7 +9,7 @@ const ext=path.resolve(__dirname,'..'),url='https://myanimelist.net/animelist/te
   await p.setViewportSize({width:390,height:790});
   await p.route('**/*',r=>r.request().url()===url?r.fulfill({contentType:'text/html',body:'<body data-owner-name="test"><table class="list-table" data-items="[]"></table></body>'}):r.abort());
   const screen=q('.intro-screen'),choice=q('.intro-options summary'),play=q('.intro-preview');
-  const choose=async name=>{await choice.click();await q('[data-intro="'+name+'"]').click()};
+  const choose=async name=>{if(!await q('.intro-options details[open]').count())await choice.click();await q('[data-intro="'+name+'"]').click()};
   await p.goto(url);await screen.waitFor();
   await q('.intro-screen:not([data-preparing])').waitFor();const start=Date.now();
   assert.equal(await screen.getAttribute('data-scene'),'Ember Seal');
@@ -19,7 +19,7 @@ const ext=path.resolve(__dirname,'..'),url='https://myanimelist.net/animelist/te
   await p.reload();await q('#options').click({timeout:1400});assert.equal(await screen.count(),0);
   console.log('OK · first view and repeat navigation',duration);
   for(const name of ['Ember Seal','Vermilion Sky','Azure Sight','Moon Sever','Astral Tide']){
-    await choose(name);await play.click();await screen.waitFor();
+    await choose(name);assert(await q('.intro-options details[open]').count());await play.click();await screen.waitFor();
     assert.equal(await screen.getAttribute('data-scene'),name);
     await p.waitForTimeout(330);
     assert(await q('.intro-screen canvas').evaluate(el=>el.getContext('2d').getImageData(0,0,el.width,el.height).data.some((n,i)=>i%4!==3&&n>80)));
@@ -138,6 +138,36 @@ const ext=path.resolve(__dirname,'..'),url='https://myanimelist.net/animelist/te
   if(!await q('#settings').isVisible())await q('#options').click();
   assert(!await q('#runes').isChecked());await q('#runes').check();await q('#sky .rune').first().waitFor();
   console.log('OK · quick motion picker, pause, reload and return from Theme studio');
+  await q('.sky-picker summary').click();
+  await q('[data-air-choice="stars"]').click();
+  await q('[data-air-choice="silk"]').click();
+  await q('.sky-random').click();
+  await q('.sky-info button').first().click();
+  await q('[data-air-choice="runes"]').click();
+  const pool=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('mpg.skyMix')).pool);
+  assert.equal((await pool()).length,13);
+  await q('[data-air-choice="stars"]').click();
+  await q('[data-air-choice="runes"]').click();
+  assert.deepEqual(await pool(),['runes','stars']);
+  const currentAir=()=>q('#app').getAttribute('data-air');
+  for(const next of ['runes','stars','runes']){
+    await p.reload();await q('#app[data-air="'+next+'"]').waitFor();
+    assert.equal(await currentAir(),next);
+  }
+  await q('#options').click();await q('#runes').uncheck();
+  await p.reload();await q('#options').click();
+  assert(!await q('#runes').isChecked());
+  assert.equal(await p.evaluate(()=>localStorage.getItem('mpg.lastAir')),'runes');
+  await q('#runes').check();await q('#app[data-air="stars"]').waitFor();
+  await q('.sky-picker summary').click();await q('.sky-modes button').first().click();
+  assert.equal(await currentAir(),'silk');
+  await p.reload();await q('#options').click();
+  assert.equal(await currentAir(),'silk');
+  await q('.sky-picker summary').click();await q('.sky-random').click();
+  assert.equal(await q('[data-air-choice][aria-pressed=true]').count(),2);
+  await q('.sky-modes button').first().click();
+  assert(await q('.sky-picker[open]').isVisible());
+  console.log('OK · saved background rotation, minimum pair, pause and fixed fallback');
   await p.evaluate(()=>localStorage.setItem('mpg.intro','random'));
   await p.addInitScript(()=>{
     navigator.locks.request('mpg.intro-pick',()=>new Promise(resolve=>setTimeout(resolve,350)));

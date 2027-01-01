@@ -12,7 +12,7 @@ Open **Customize** or the list’s sliders menu and look for **Opening animation
 
 ## Background motion
 
-In **Customize** (or **Sort and filter** on lists), click the picture or name under **Background motion**. Pick one of 13 effects. The switch pauses or resumes your selection. Choose **Adjust motion** for brightness, amount, drift and speed. **Opening animation** has its own picker and preview.
+In **Customize** (or **Sort and filter** on lists), click the picture or name under **Background motion**. Choose **Fixed** to try any of the 13 effects without closing the menu. Choose **Random** to rotate through all 13. To make a smaller set, click **Clear**, then select at least two effects. Your previous set stays saved until you pick the second effect. Each new page or refresh skips the last background. Switching back to **Fixed** restores your last fixed effect and keeps the random set for next time. The switch pauses or resumes your selection. Choose **Adjust motion** for brightness, amount, drift and speed. **Opening animation** has its own picker and preview.
 
 **Stars** adds a faint band of stardust with occasional meteors. **Constellations** draws moving links that part around the pointer. **Ethereal flow** bends strands of light, and **Astral clock** turns two sets of orbit rings. Runes, Sky lanterns and Paper butterflies are still available. The background stays behind posters and pauses when the tab is hidden.
 
@@ -282,7 +282,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.5**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.6**.
 
 ### Automatic updates from GitHub
 

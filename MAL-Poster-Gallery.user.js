@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.3.5
+// @version      3.3.6
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -385,7 +385,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.3.5</small>
+          <small id="version">MAL Poster Gallery · 3.3.6</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -2812,6 +2812,7 @@
       hideActive();
     }
     app.hidden=!open;
+    if(open)look.enter();
     opening.visible(open,blocked);
     if (open) portal?.show(); else portal?.hide();
     if (!open) {previews.close();cancelDrag();stopDial();endSummon();endRelease();}
@@ -4017,7 +4018,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    const version=make('small','pref-version','MAL Poster Gallery · 3.3.5');
+    const version=make('small','pref-version','MAL Poster Gallery · 3.3.6');
     version.append(feedbackLink());prefs.append(lang,hint,version);
     return {apply,hidden};
   }
@@ -6205,9 +6206,53 @@
       el.innerHTML='<svg aria-hidden="true" viewBox="0 0 80 40" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">'+art+'</svg>';
       return el;
     }
+    // Keep the local rotation separate from portable themes and their fixed air IDs.
+    const effects=Object.keys(skies).filter(id=>id!=='off');
+    function readMix(){
+      const data=decode(setting('skyMix'));
+      const pool=effects.filter(id=>Array.isArray(data?.pool)&&data.pool.includes(id));
+      return {random:data?.random===true,pool:pool.length>=2?pool:effects.slice()};
+    }
+    let mix=readMix(),entered=false,picking=false,fixedAir;
+    const localOnly=()=>message(t('Saved for this page only','Yalnızca bu sayfa için geçerli'));
+    function saveMix(){
+      if(!saveSetting('skyMix',JSON.stringify(mix)))localOnly();
+    }
+    function drawAir(previous){
+      const options=mix.pool.filter(id=>id!==previous);
+      return options[Math.floor(Math.random()*options.length)];
+    }
+    function showAir(air){
+      savedStyle.air=air;
+      savedStyle.count ||= standard.count;
+      savedStyle.light ||= standard.light;
+      renderStyle(savedStyle);scheduleSky();
+      if(mix.random&&!saveSetting('lastAir',air))localOnly();
+      refreshAir?.();
+    }
+    // Wait for a visible gallery. Hidden tabs, reopening menus and previews don't use a turn.
+    function enter(){
+      if(entered||picking||!mix.random||previewOnly||app.hidden||document.hidden||!motionEnabled('runes'))return;
+      picking=true;
+      const pick=()=>{
+        picking=false;
+        if(entered||document.hidden||app.hidden||!motionEnabled('runes'))return;
+        mix=readMix();
+        if(!mix.random){showAir(fixedAir);return;}
+        entered=true;
+        showAir(drawAir(setting('lastAir',savedStyle.air)));
+      };
+      if(navigator.locks&&typeof AbortSignal.timeout==='function'){
+        try{
+          navigator.locks.request('mpg.sky-pick',{signal:AbortSignal.timeout(180)},pick).catch(()=>{if(picking)pick();});
+          return;
+        }catch{}
+      }
+      pick();
+    }
     let refreshAir;
     function storeStyle(motionOnly=false){
-      let record={colors,font:savedFont,style:savedStyle,classicVersion:savedStyle.scene==='nostalgia'?2:undefined};
+      let record={colors,font:savedFont,style:mix.random?{...savedStyle,air:fixedAir}:savedStyle,classicVersion:savedStyle.scene==='nostalgia'?2:undefined};
       if(motionOnly){
         // Another tab may have applied a new palette, font or layout since this menu opened.
         const latest=decode(setting(key));
@@ -6233,39 +6278,81 @@
       const control=make('label','sky-switch'),check=make('input','');check.type='checkbox';check.id=id;
       check.setAttribute('aria-label',caption);control.append(check);
       const intro=opening.controls(),introPicker=intro.querySelector('details');
+      const modes=make('div','sky-modes'),info=make('div','sky-info'),hint=make('span','');
+      const single=action(t('Fixed','Sabit'),()=>changeMode(false));
+      const random=action(t('Random','Rastgele'),()=>changeMode(true),'sky-random');
+      random.insertAdjacentHTML('afterbegin','<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h2c6 0 8 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 5-3.5m4-5C16 7 16 6 19 6h2m-3-3 3 3-3 3"/></svg>');
+      modes.append(single,random);
+      let draftPool=null;
+      const clear=action(t('Clear','Temizle'),()=>{draftPool=[];refreshAir();});
+      const all=action(t('Select all','Tümünü seç'),()=>{draftPool=null;mix.pool=effects.slice();saveMix();refreshAir();});
+      hint.setAttribute('role','status');info.append(hint,clear,all);
+      function choose(air){
+        entered=true;
+        if(!mix.random)fixedAir=air;
+        showAir(air);
+        if(!mix.random&&!storeStyle(true))localOnly();
+        if(!check.checked&&!reduceMotion.matches)check.click();
+      }
+      function changeMode(enabled){
+        if(mix.random===enabled)return;
+        draftPool=null;
+        mix.random=enabled;saveMix();
+        choose(enabled?drawAir(savedStyle.air):fixedAir);
+      }
       function selectAir(air){
-        savedStyle.air=air;
-        savedStyle.count ||= standard.count;
-        savedStyle.light ||= standard.light;
-        renderStyle(savedStyle);scheduleSky();
-        if(!storeStyle(true))message(t('Saved for this page only','Yalnızca bu sayfa için geçerli'));
+        if(!mix.random)return choose(air);
+        // Clear starts a draft. Never replace a working rotation with fewer than two effects.
+        if(draftPool){
+          draftPool=draftPool.includes(air)?[]:[...draftPool,air];
+          if(draftPool.length<2){refreshAir();return;}
+          mix.pool=draftPool;draftPool=null;saveMix();choose(air);return;
+        }
+        const selected=mix.pool.includes(air);
+        if(selected&&mix.pool.length===2){
+          hint.textContent=t('Keep at least 2 effects','En az 2 efekt seçili kalmalı');
+          return;
+        }
+        mix.pool=selected?mix.pool.filter(id=>id!==air):[...mix.pool,air];
+        saveMix();
+        if(!selected)choose(air);
+        else if(savedStyle.air===air)choose(drawAir(air));
+        else refreshAir();
       }
       refreshAir=()=>{
         const {air,count,light}=savedStyle;
         check.checked=motionEnabled('runes')&&air!=='off'&&!!count&&!!light;
         control.title=check.checked?t('Pause background','Arka planı durdur'):t('Enable background','Arka planı etkinleştir');
-        value.textContent=skies[air];
+        value.textContent=(mix.random?t('Random · ','Rastgele · '):'')+skies[air];
         summary.replaceChildren(sample(air),label);
-        for(const btn of grid.querySelectorAll("[data-air-choice]"))btn.setAttribute('aria-pressed',String(btn.dataset.airChoice===air));
+        single.setAttribute('aria-pressed',String(!mix.random));random.setAttribute('aria-pressed',String(mix.random));
+        info.hidden=!mix.random;
+        hint.textContent=t(mix.pool.length+' selected · Min. 2',mix.pool.length+' seçili · En az 2');
+        const selected=draftPool||mix.pool;
+        if(draftPool)hint.textContent=draftPool.length?t('Pick 1 more','1 tane daha seç'):t('Pick 2 to save','Kaydetmek için 2 seç');
+        all.disabled=selected.length===effects.length;clear.disabled=!selected.length;
+        grid.toggleAttribute('data-multi',mix.random);
+        for(const btn of grid.querySelectorAll('[data-air-choice]')){
+          const id=btn.dataset.airChoice;
+          btn.setAttribute('aria-pressed',String(mix.random?selected.includes(id):id===air));
+          btn.toggleAttribute('data-playing',mix.random&&!draftPool&&check.checked&&id===air);
+        }
       };
       check.onchange=()=>{
         const on=check.checked;
         onToggle(on);
-        if(on&&(savedStyle.air==='off'||!savedStyle.count||!savedStyle.light))selectAir(savedStyle.air==='off'?'runes':savedStyle.air);
+        if(on&&mix.random&&!entered)enter();
+        else if(on&&(savedStyle.air==='off'||!savedStyle.count||!savedStyle.light))choose(savedStyle.air==='off'?'runes':savedStyle.air);
         refreshAir();
       };
-      reduceMotion.addEventListener('change',refreshAir);
+      reduceMotion.addEventListener('change',()=>{enter();refreshAir();});
       picker.ontoggle=()=>{
-        if(!picker.open)return;
+        if(!picker.open){draftPool=null;refreshAir();return;}
         introPicker.open=false;
         if(!grid.childElementCount){
           for(const [air,name] of Object.entries(skies)){
             if(air==='off')continue;
-            const choice=action(name,()=>{
-              selectAir(air);
-              if(!check.checked&&!reduceMotion.matches)check.click();
-              picker.open=false;summary.focus({preventScroll:true});
-            });
+            const choice=action(name,()=>selectAir(air));
             choice.dataset.airChoice=air;choice.prepend(sample(air));grid.append(choice);
           }
           const tune=action(t('Adjust motion','Hareketi ayarla'),()=>{
@@ -6279,7 +6366,7 @@
         }
       };
       introPicker.addEventListener('toggle',()=>{if(introPicker.open)picker.open=false;});
-      picker.append(summary,grid);row.append(picker,control);
+      picker.append(summary,modes,info,grid);row.append(picker,control);
       wrap.append(themes,row,intro);refreshAir();return wrap;
     }
 
@@ -6469,7 +6556,13 @@
       const legacy={...preset.style,hover:'off',summon:'off',rim:'line',radius:0,gap:12,size:142,depth:0};
       if (pack(colors,'',savedStyle)===pack(preset.values,'',legacy)) Object.assign(savedStyle,preset.style);
     }
-    renderStyle(savedStyle);
+    fixedAir=savedStyle.air==='off'?'runes':savedStyle.air;
+    if(mix.random){
+      const last=setting('lastAir');
+      savedStyle.air=mix.pool.includes(last)?last:mix.pool[0];
+    }
+    // Avoid briefly animating the previous scene while waiting for the draw.
+    renderStyle(mix.random&&motionEnabled('runes')?{...savedStyle,air:'off'}:savedStyle);
     const initialHeading=savedStyle.titleFont;
     if(initialHeading) loadFont(initialHeading,activeTitle).then(link=>{
       if (savedStyle.titleFont===initialHeading) setHeading(initialHeading,link);else link?.remove();
@@ -6632,6 +6725,10 @@
           if (!dlg.open) {link?.remove();heading?.remove();return;}
           const previous=pack(colors,savedFont,savedStyle);
           if(previous!==pack(draft,name,style)) saveSetting('previousTheme',previous);
+          if(mix.random&&(style.air!==savedStyle.air||!style.count||!style.light)){
+            mix.random=false;saveMix();
+          }
+          if(!mix.random)fixedAir=style.air==='off'?'runes':style.air;
           setHeading(style.titleFont,heading);Object.assign(savedStyle,style);
           setFont(name,link);savedFont=name;Object.assign(colors,draft);
           const ok=storeStyle();
@@ -6712,7 +6809,7 @@
       dlg.showModal();
       if (startGallery===true) browse(true);
     }
-    return {menu,syncMotion:()=>refreshAir?.(),
+    return {menu,enter,syncMotion:()=>refreshAir?.(),
       frame:()=>liveFont?{name:liveFont,href:sheet.href}:null};
   }
 
@@ -7416,7 +7513,7 @@
             const saved=saveSetting('intro',name);
             refresh();
             if(!saved)note.textContent=t('Storage unavailable. This page only.','Kayıt yapılamadı. Yalnız bu sayfada geçerli.');
-            still();picker.open=false;title.focus({preventScroll:true});
+            still();
           });
           pick.dataset.intro=name;grid.append(pick);
           if(name==='random'){
@@ -8122,7 +8219,7 @@
 
   const opening=openingScenes();
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden && host.isConnected && !app.hidden && !previewOnly) opening.visible(true);
+    if(!document.hidden && host.isConnected && !app.hidden && !previewOnly) {look.enter();opening.visible(true);}
   });
   const look=appearance();
   if (match) {
@@ -9106,6 +9203,25 @@
     .quick-match .art {position:static;width:34px;height:48px;border-radius:2px}
     .home-view .profile-page {padding-bottom:90px}
     .home-rail {margin-top:clamp(22px,2vw,40px);min-width:0}
+    .home-view:not([data-scene=nostalgia]) .profile-page {
+      --shelf-pad:clamp(10px,1.45vw,26px);
+      --shelf-rule:color-mix(in srgb,var(--look-text) 11%,transparent)
+    }
+    .home-view:not([data-scene=nostalgia]) :is(.personal-block,.local-shelf) {
+      margin-inline:calc(-1 * var(--shelf-pad));padding-inline:var(--shelf-pad)
+    }
+    .home-view:not([data-scene=nostalgia]) :is(.home-rail,.tonight) {
+      margin:clamp(14px,1.5vw,26px) calc(-1 * var(--shelf-pad)) 0;
+      padding:clamp(12px,1.1vw,19px) var(--shelf-pad);
+      background:color-mix(in srgb,var(--look-panel) 57%,transparent);
+      border:0;border-radius:5px;box-shadow:inset 0 0 0 1px var(--shelf-rule)
+    }
+    .home-view:not([data-scene=nostalgia]) .home-rail>.section-head {
+      padding-bottom:clamp(9px,.85vw,15px);border-bottom:1px solid var(--shelf-rule)
+    }
+    .home-view:not([data-scene=nostalgia]) .home-strip {padding-block:clamp(11px,1vw,18px) 5px}
+    .home-view:not([data-scene=nostalgia]) .tonight {background:color-mix(in srgb,var(--look-panel) 72%,transparent)}
+    .home-view:not([data-scene=nostalgia]) .spotlight {border-bottom:0}
     .home-rail .section-head h2 {overflow-wrap:anywhere}
     .home-strip {display:flex;gap:clamp(12px,1.36vw,26px);padding:19px 0 11px;overflow:auto;scrollbar-color:#ca987755 transparent;scrollbar-width:thin;scroll-snap-type:x proximity}
     .shelf-link {display:block;flex:0 0 var(--cover-size,clamp(156px,12vw,248px));min-width:0;scroll-snap-align:start;outline-offset:-2px}
@@ -9709,6 +9825,18 @@
     .custom-tools .intro-preview {min-width:0;margin:6px 0 0;width:100%;height:36px;min-height:36px;color:var(--look-link);background:var(--tint);border:1px solid var(--divider);font-size:12px;padding:0 4px}
     .custom-tools .intro-preview:hover {border-color:var(--look-link)}
     .custom-tools .intro-options>small {font-size:11.5px;color:var(--detail);margin:1px 0 0 89px}
+    .sky-modes {display:flex;gap:3px;padding:3px;margin-top:9px;background:var(--tint);border-radius:4px}
+    .sky-modes button {flex:1;gap:6px;min-height:32px;font-size:13px;font-weight:600;border-radius:3px;color:var(--detail)}
+    .sky-modes button[aria-pressed=true] {color:var(--look-link);background:color-mix(in srgb,var(--pick) 15%,transparent)}
+    .sky-info {display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:5px;color:var(--detail);font-size:12px}
+    .sky-info span {margin-right:auto}
+    .sky-grid[data-multi] button[aria-pressed=true]:not([data-playing]) {border-color:color-mix(in srgb,var(--pick) 42%,transparent);background:color-mix(in srgb,var(--pick) 6%,transparent)}
+    .sky-grid[data-multi] button[aria-pressed=true]:not([data-playing]):after {background:var(--look-panel);color:var(--pick)}
+    .sky-info button {min-height:28px;color:var(--look-link);font-size:12px;flex:none;padding-inline:6px}
+    .sky-info button:disabled {opacity:.55}
+    .sky-grid button[data-playing] .sky-sample {outline:1px solid var(--pick);outline-offset:-1px}
+    .sky-grid button[data-playing]:before {content:"";position:absolute;left:10px;top:10px;width:7px;height:7px;background:var(--pick);border-radius:50%}
+    .sky-info[hidden] {display:none}
     .sky-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:9px 0 4px}
     .sky-grid button {position:relative;display:flex;flex-direction:column;justify-content:flex-start;gap:4px;font-size:12px;font-weight:550;border:1px solid var(--divider);border-radius:3px;padding:4px;line-height:1.25;overflow-wrap:anywhere}
     .sky-grid .sky-sample {width:100%;height:39px}
