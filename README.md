@@ -16,6 +16,12 @@ In **Customize** (or **Sort and filter** on lists), click the picture or name un
 
 **Stars** adds a faint band of stardust with occasional meteors. **Constellations** draws moving links that part around the pointer. **Ethereal flow** bends strands of light, and **Astral clock** turns two sets of orbit rings. Runes, Sky lanterns and Paper butterflies are still available. The background stays behind posters and pauses when the tab is hidden.
 
+## Find by genre
+
+Choose a genre on Home to browse matches. **Unwatched** combines your plans with the first page of MAL’s genre catalog. **Watched** uses your own history, including partially watched shows. **More picks** moves through the remaining matches. The watch filters appear when your MAL list is available.
+
+The genre must match. Your ratings, favorites, other shared genres and MAL scores influence the order. Low ratings and dropped shows reduce the weight of similar tags. Obvious numbered sequels are skipped in new discoveries, though title matching cannot identify every sequel. Only the requested genre goes to MAL for catalog lookup. Ranking runs in the browser.
+
 ## Find a show by title, year or genre
 
 Press **/** in the gallery header and start typing. Matching posters appear as you type. Press **Enter** for the full [anime search](https://myanimelist.net/anime.php), or choose **Anime search & filters** to browse without a title. In an anime list, **/** still filters the list locally. Choose **Search MAL** there to carry the title into the catalog.
@@ -282,7 +288,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.6**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.4.0**.
 
 ### Automatic updates from GitHub
 
@@ -357,6 +363,6 @@ When you confirm a list edit, the gallery sends the anime ID, status, watched ep
 
 ## Development
 
-The extension uses the same gallery code as the userscript, plus a toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs`, `node test/anime.cjs`, `node test/community.cjs`, `node test/writing.cjs`, `node test/discovery.cjs`, `node test/search.cjs`, `node test/themes.cjs` and `node test/workshop.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
+The extension uses the same gallery code as the userscript, plus an early loading screen, toolbar handler and profile shortcut. There’s no build step. To run the offline tests, install Node.js and `playwright-core`, set `CHROME_PATH` to a Chrome for Testing executable and run `node test/galeri.cjs`, `node test/portal.cjs`, `node test/anime.cjs`, `node test/community.cjs`, `node test/writing.cjs`, `node test/discovery.cjs`, `node test/search.cjs`, `node test/themes.cjs`, `node test/workshop.cjs`, `node test/intro.cjs` and `node test/home.cjs`. Tests use synthetic lists in a temporary profile. For each release, match the manifest version, the displayed version and the userscript version. Copy the userscript header into `MAL-Poster-Gallery.meta.js` before testing.
 
 MAL Poster Gallery is an independent project unaffiliated with MyAnimeList.

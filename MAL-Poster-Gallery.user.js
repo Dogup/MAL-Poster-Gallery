@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.3.6
+// @version      3.4.0
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -93,6 +93,19 @@
       }`;
     document.documentElement.append(backdrop);
   }
+  // Release the tiny pre-parse CSS guard only after there is a DOM cover or
+  // the route has explicitly opted out. Userscripts use just the DOM cover.
+  function parsed(){
+    if(!document.documentElement || !(globalThis.chrome?.runtime?.id || globalThis.browser?.runtime?.id))return;
+    document.documentElement.setAttribute('data-mpg-parsed','');
+  }
+  if(previewOnly){
+    if(document.documentElement)parsed();
+    else {
+      const ready=new MutationObserver(()=>{if(document.documentElement){ready.disconnect();parsed();}});
+      ready.observe(document,{childList:true});
+    }
+  }
   // The extension's toolbar briefly visits home while profile.js finds the account.
   if (location.href==='https://myanimelist.net/?mpg=profile' &&
       (globalThis.browser?.runtime?.id || globalThis.chrome?.runtime?.id)) {
@@ -155,7 +168,10 @@
     const observer=new MutationObserver(check);
     function check() {
       const html=document.documentElement;
-      if (html && !expired && !curtain.isConnected) html.append(curtain);
+      if(html){
+        if(!expired && !curtain.isConnected){html.append(curtain);quietPage(true);}
+        if(!html.hasAttribute('data-mpg-parsed'))parsed();
+      }
       if (!expired && hasDialog()) { expired=true;curtain.remove();quietPage(true); }
       const data=match?document.querySelector('table.list-table[data-items]'):null;
       if (!data && document.readyState==='loading') return;
@@ -385,7 +401,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.3.6</small>
+          <small id="version">MAL Poster Gallery · 3.4.0</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -2632,6 +2648,7 @@
   function options(open) {
     if (open) showStats(false);
     panel.hidden=!open;
+    if(!open)look.collapse();
     $('#options').setAttribute('aria-expanded',String(open));
   }
   function resetAll() {
@@ -3378,6 +3395,7 @@
       browse.classList.toggle('open',which===browse);
       menu.setAttribute('aria-expanded',String(which===browse));
       find.hidden=which!==find;prefs.hidden=which!==prefs;
+      if(prefs.hidden)look.collapse();
       searchButton.setAttribute('aria-expanded',String(!find.hidden));
       settingsButton.setAttribute('aria-expanded',String(!prefs.hidden));
       if (!find.hidden) {field.focus();suggestions();} else lookup.cancel();
@@ -3754,10 +3772,179 @@
     controls.append(make('h2','',t('What to watch tonight','Bu akşam ne izlesem?')),buttons);
     switchTo(watching.length===1 && ready.length?'plan':source[0][0]);panel.append(controls,pick);return panel;
   }
+  // A genre is a hard constraint. Other tags and ratings only rank matches.
+  function rankGenre(genre,list,catalog,watched){
+    const library=list?[...list.values()]:[];
+    const matches=r=>r.rawGenres.includes(genre);
+    const votes=library.filter(r=>seen(r)&&scoreOf(r));
+    const mean=votes.length?votes.reduce((n,r)=>n+r.score,0)/votes.length:7;
+    const taste=new Map(),seeds=[];
+    for(const r of library){
+      if(!matches(r)||(!seen(r)&&r.status!==4))continue;
+      const liked=favorites.has(r.id);
+      const weight=liked?2:r.status===4?-2:scoreOf(r)?Math.max(-2,Math.min(2,r.score-mean)):0;
+      if(liked||r.status!==4&&r.score>=8)seeds.push(r);
+      for(const tag of r.rawGenres){
+        if(tag===genre)continue;
+        const value=taste.get(tag)||{sum:0,n:0};
+        value.sum+=weight;value.n++;taste.set(tag,value);
+      }
+    }
+    const candidates=new Map();
+    if(!watched)for(const r of catalog)candidates.set(r.id,r);
+    for(const r of library)if(matches(r))candidates.set(r.id,r);
+    const picks=[];
+    for(const candidate of candidates.values()){
+      const local=list?.get(candidate.id);
+      // Some lists omit genre columns. A matching catalog card still supplies
+      // verified tags, while the list remains authoritative for watch status.
+      const r=local&&!local.rawGenres.length?{...local,rawGenres:candidate.rawGenres}:local||candidate;
+      if(!matches(r)||seen(local)!==watched)continue;
+      if(!watched&&(r.status===4||r.airing===3||!r.mal&&!local))continue;
+      const tags=r.rawGenres.filter(g=>g!==genre);
+      const related=tags.map(g=>taste.get(g)).filter(Boolean);
+      const affinity=related.reduce((sum,v)=>sum+v.sum/(v.n+3),0)/Math.sqrt(Math.max(1,tags.length));
+      // Shrink sparse community ratings and prefer actual shared genres over raw popularity.
+      const quality=7+((r.mal||7)-7)*(r.members?r.members/(r.members+12000):.75);
+      let score=quality+affinity+(favorites.has(r.id)?1:0);
+      let why='';
+      if(watched){
+        if(scoreOf(r))score+=(r.score-mean)*1.5;
+        if(r.status===4)score-=4;
+        if(scoreOf(r))why=t('Your score ','Puanın ')+r.score+'/10';
+      }else{
+        if(local?.status===6){score+=.25;why=t('On your plan list','Planlarında');}
+        let best=0;
+        for(const seed of seeds){
+          const overlap=tags.filter(g=>seed.rawGenres.includes(g)).length;
+          const similarity=2*overlap/(tags.length+seed.rawGenres.length-1||1);
+          const strength=similarity*(favorites.has(seed.id)?1.2:seed.score/10);
+          if(strength>best){
+            best=strength;
+            why=t('Like ','Benzeri · ')+seed.title;
+          }
+        }
+        score+=best*1.3;
+      }
+      if(!why)why=[...tags,genre].slice(0,2).map(g=>tr?genreNames[g]||g:g).join(' · ');
+      picks.push({row:{...r,sub:why},score});
+    }
+    picks.sort((a,b)=>b.score-a.score||compare.score(a.row,b.row)||a.row.id-b.row.id);
+    // Keep the two strongest matches per companion-genre combination near the front.
+    // Retain the rest in score order, including titles with sparse metadata.
+    if(watched||!list)return picks.map(p=>p.row);
+    const counts=new Map(),later=[],front=[];
+    for(const {row} of picks){
+      const key=row.rawGenres.slice().sort().join('|');
+      const n=counts.get(key)||0;
+      counts.set(key,n+1);
+      (n>=2?later:front).push(row);
+    }
+    return front.concat(later);
+  }
+
+  function genreCatalog(html,genre){
+    const temp=document.createElement('template');temp.innerHTML=html;
+    const content=temp.content.querySelector('#content');
+    if(!content||nativeGate(temp.content))throw Error('Unknown catalog');
+    const rows=[],ids=new Set();
+    for(const el of content.querySelectorAll('.seasonal-anime,.js-seasonal-anime')){
+      const row=seasonCard(el);
+      if(!row||ids.has(row.id)||!row.genres.includes(genre))continue;
+      ids.add(row.id);
+      if(/not yet aired|upcoming/i.test(text(el.querySelector('.info'))))continue;
+      // Suppress clearly labelled follow-ups from discovery. Explicit plans remain eligible.
+      if(/\b(?:season|part|cour)\s*(?:[2-9]\d*|1\d+|II+|IV|V)\b|\b(?:\d+(?:nd|rd|th)\s+season|final season|II|III|IV)\b|(?:^|\s)[2-9]$/i.test(row.title))continue;
+      row.rawGenres=row.genres;
+      rows.push(row);
+    }
+    if(!ids.size)throw Error('Missing genre labels');
+    return rows;
+  }
+  function genrePicks(){
+    const ids={Action:1,Adventure:2,Comedy:4,'Avant Garde':5,Mystery:7,Drama:8,Fantasy:10,Horror:14,Romance:22,
+      'Sci-Fi':24,Sports:30,'Slice of Life':36,Supernatural:37,Suspense:41,'Award Winning':46,Gourmet:47};
+    const section=make('section','home-rail genre-picks'),head=make('div','genre-head');
+    const title=make('h2','',t('Find by genre','Türe göre keşfet'));
+    const genre=make('select',''),tabs=make('div','profile-tabs');
+    genre.id='pick-genre';
+    genre.setAttribute('aria-label',title.textContent);
+    const label=g=>tr?genreNames[g]||g:g;
+    for(const key of ['',...Object.keys(ids).sort((a,b)=>collator.compare(label(a),label(b)))]){
+      const option=make('option','',key?label(key):t('Choose genre','Tür seç'));
+      option.value=key;genre.append(option);
+    }
+    const status=make('div','genre-status'),results=make('div','genre-results');
+    status.setAttribute('role','status');
+    const latest=latestSearch(),cache=new Map();
+    let list=null,watched=false,busy=false,offset=0;
+    const unseen=action(t('Unwatched','İzlemediklerim'),()=>change(false));
+    const history=action(t('Watched','İzlediklerim'),()=>change(true));
+    tabs.append(unseen,history);tabs.hidden=true;
+    head.append(title,genre,tabs);section.append(head,status,results);
+    function render(failed=false){
+      const key=genre.value;
+      results.replaceChildren();status.replaceChildren();
+      if(!key)return;
+      const rows=rankGenre(key,list,cache.get(key)||[],watched);
+      if(offset>=rows.length)offset=0;
+      const batch=rows.slice(offset,offset+16),count=batch.length;
+      if(count){
+        const rail=channelRail({label:label(key),rows:batch},'picks');
+        const strip=rail.querySelector('.home-strip');
+        strip.setAttribute('aria-label',label(key));
+        results.append(strip);
+        const actions=make('div','genre-actions');
+        if(rows.length>16&&!busy){
+          const more=action(offset+count<rows.length?t('More picks','Daha fazla'):t('Back to top picks','İlk öneriler'),()=>{
+            offset+=count;render(failed);
+            status.querySelector('.genre-more')?.focus({preventScroll:true});
+          },'genre-more');
+          actions.append(more);
+        }
+        actions.append(rail.querySelector('.strip-controls'));status.append(actions);
+      }
+      const note=busy?t('Checking MAL…','MAL taranıyor…'):
+        failed?t('MAL catalog unavailable.','MAL kataloğuna ulaşılamadı.'):
+        !count?t('No matches in this genre.','Bu türde eşleşme yok.'):
+        watched?t('From your watch history','İzleme geçmişinden'):
+        list?t('Based on your list and MAL scores','Listene ve MAL puanlarına göre'):t('Ranked by MAL score','MAL puanına göre');
+      status.prepend(make('span','',note));
+      if(failed)status.append(action(t('Retry','Yeniden dene'),load,'profile-all'));
+    }
+    function load(){
+      latest.cancel();offset=0;
+      const key=genre.value;
+      busy=!!key&&!watched&&!cache.has(key);
+      render();
+      if(!busy)return;
+      const path='/anime/genre/'+ids[key]+'/'+key.replaceAll(' ','_');
+      latest.run(180,path,'text',html=>{
+        const rows=genreCatalog(html,key);
+        if(cache.size>=4)cache.delete(cache.keys().next().value);
+        cache.set(key,rows);busy=false;render();
+      },()=>{busy=false;render(true);});
+    }
+    function change(value){
+      watched=value;
+      unseen.setAttribute('aria-pressed',String(!watched));history.setAttribute('aria-pressed',String(watched));
+      load();
+    }
+    genre.onchange=load;
+    return {section,
+      update(rows){list=rows;tabs.hidden=!list;change(false);},
+      pause(){latest.cancel();},
+      resume(){if(busy)load();}
+    };
+  }
+
   function personalHome(reader,ctx,channels,spot,groups) {
     const library=make('section','personal-block'),saved=make('section','local-shelf');
     const pending=make('div','list-note');
-    if (reader) groups.set('library',library);
+    const picks=genrePicks();
+    if(reader){
+      library.append(picks.section);groups.set('library',library);
+    }else ctx.page.append(picks.section);
     groups.set('saved',saved);
     const layout=configurePortal(ctx,groups,spot);
     const empty=make('section','home-fallback');
@@ -3776,13 +3963,14 @@
     }
     function clear() {
       userTask?.abort();userTask=null;loaded=false;
-      library.replaceChildren();delete channels.watching;delete channels.planned;
+      if(reader){picks.update(null);library.replaceChildren(picks.section);}
+      delete channels.watching;delete channels.planned;
       $('.portal-search input').value='';sync();
     }
     async function load() {
       if (!reader || loaded || userTask || app.hidden || setting('autoList')==='off') return;
       const job=userTask=new AbortController();
-      pending.textContent=t('Reading your watchlist…','İzleme listen yükleniyor…');library.replaceChildren(pending);refreshEmpty();
+      pending.textContent=t('Reading your watchlist…','İzleme listen yükleniyor…');library.replaceChildren(pending,picks.section);refreshEmpty();
       try {
         const list=await readPeer(reader,job.signal,true);
         if (job!==userTask) return;
@@ -3792,7 +3980,8 @@
         const base='/animelist/'+reader+'?status=';
         channels.watching={label:t('Watching','İzleniyor'),url:base+'1',rows:watching};
         channels.planned={label:t('Planned','Planlandı'),url:base+'6',rows:planned};
-        library.replaceChildren(tonight(watching,planned,rows));
+        picks.update(list);
+        library.replaceChildren(tonight(watching,planned,rows),picks.section);
         if (watching.length>1) library.append(channelRail(channels.watching,'watching'));
         else if (!watching.length && planned.length) library.append(channelRail(channels.planned,'planned'));
         loaded=true;sync();
@@ -3816,9 +4005,10 @@
     return {
       show(){
         if (!readingShelf) {readingShelf=true;loadFavorites();}
-        load();
+        picks.resume();load();
       },
       hide(){
+        picks.pause();
         if (!loaded) {userTask?.abort();userTask=null;}
       },
       clear,shelf:updateShelf
@@ -4018,7 +4208,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    const version=make('small','pref-version','MAL Poster Gallery · 3.3.6');
+    const version=make('small','pref-version','MAL Poster Gallery · 3.4.0');
     version.append(feedbackLink());prefs.append(lang,hint,version);
     return {apply,hidden};
   }
@@ -4441,6 +4631,18 @@
       } catch { /* Native history still works if state cannot be stored. */ }
     });
   }
+  function seasonCard(el){
+    const row=entry(el.querySelector('h2 a[href],a.link-title'),'anime');
+    if(!row)return null;
+    row.images=picture(el.querySelector('.image img,img[data-src]'),'anime');
+    row.group=text(el.closest('.seasonal-anime-list')?.querySelector('.anime-header'));
+    row.genres=[...el.querySelectorAll('.genre')].map(text).filter(Boolean);
+    row.sub=[text(el.querySelector('.info .item')),row.genres.slice(0,2).join(' · ')].filter(Boolean).join(' · ');
+    catalogExtras(row,el,el.querySelector('h2 a[href],a.link-title'));
+    const score=Number(text(el.querySelector('.js-score,.score-label')));
+    row.mal=score>0 && score<=10?score:0;
+    return row;
+  }
   function catalogData(content) {
     const rows=[],links=new Map(),voices=[],seen=new Set();
     let title='',portrait,sub='';
@@ -4507,15 +4709,8 @@
         if (/^\/anime\/season(?:\/(?:later|\d{4}\/(?:winter|spring|summer|fall)))?\/?$/.test(link) && text(a) && text(a)!=='...') links.set(link,text(a));
       }
       for (const el of content.querySelectorAll('.seasonal-anime,.js-seasonal-anime')) {
-        const row=entry(el.querySelector('h2 a[href],a.link-title'),'anime');
-        if (!row || seen.has(row.url)) continue;
-        row.images=picture(el.querySelector('.image img,img[data-src]'),'anime');
-        row.group=text(el.closest('.seasonal-anime-list')?.querySelector('.anime-header'));
-        row.genres=[...el.querySelectorAll('.genre')].map(text).filter(Boolean);
-        row.sub=[text(el.querySelector('.info .item')),row.genres.slice(0,2).join(' · ')].filter(Boolean).join(' · ');
-        catalogExtras(row,el,el.querySelector('h2 a[href],a.link-title'));
-        const score=Number(text(el.querySelector('.js-score,.score-label')));
-        row.mal=score>0 && score<=10?score:0;
+        const row=seasonCard(el);
+        if(!row||seen.has(row.url))continue;
         rows.push(row);seen.add(row.url);
       }
     }
@@ -6366,6 +6561,11 @@
         }
       };
       introPicker.addEventListener('toggle',()=>{if(introPicker.open)picker.open=false;});
+      // Collapse after the outside control receives its click, so the layout
+      // change cannot move that target out from under the pointer.
+      root.addEventListener('click',event=>{
+        if(picker.open&&!row.contains(event.target))picker.open=false;
+      },true);
       picker.append(summary,modes,info,grid);row.append(picker,control);
       wrap.append(themes,row,intro);refreshAir();return wrap;
     }
@@ -6809,7 +7009,7 @@
       dlg.showModal();
       if (startGallery===true) browse(true);
     }
-    return {menu,enter,syncMotion:()=>refreshAir?.(),
+    return {menu,enter,collapse(){const picker=root.querySelector('.sky-picker[open]');if(picker)picker.open=false;},syncMotion:()=>refreshAir?.(),
       frame:()=>liveFont?{name:liveFont,href:sheet.href}:null};
   }
 
@@ -7615,11 +7815,19 @@
     }
     function visible(open,blocked=false) {
       if(!open){
+        root.querySelector('.intro-hold')?.remove();
         paused=running;
         resumeAt=blocked && started!==null ? (preparing?0:performance.now()-started) : null;
         stop?.();return;
       }
-      if(nativeFirst || document.hidden)return;
+      if(nativeFirst)return;
+      // A background tab can be composited before visibilitychange fires.
+      // Do not expose the gallery while the first visible frame is pending.
+      if(document.hidden){
+        if(!attempted && !root.querySelector('.intro-hold'))root.append(make('div','intro-hold'));
+        return;
+      }
+      root.querySelector('.intro-hold')?.remove();
       if(resumeAt!==null){
         const elapsed=resumeAt;resumeAt=null;
         if(elapsed<2100 && motionEnabled('effects'))play(paused,elapsed);
@@ -8288,8 +8496,10 @@
     a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible {outline:3px solid #ffbb67;outline-offset:3px}
     svg {width:21px;height:21px;flex:none;display:block}
     .sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}
-    .intro-wait,.intro-screen {position:fixed;inset:0;z-index:2147483647;background:#100e0c;color:#fff;width:100%;height:100%;overflow:hidden}
-    .intro-screen[data-preparing] {opacity:.99}
+    .intro-hold,.intro-wait,.intro-screen {position:fixed;inset:0;z-index:2147483647;background:#100e0c;color:#fff;width:100%;height:100%;overflow:hidden}
+    .intro-screen[data-preparing] {opacity:1}
+    .intro-screen[data-preparing]::before {content:"";position:absolute;inset:0;background:#100e0c;z-index:1}
+    .intro-screen[data-preparing] :is(svg,span) {z-index:2}
     .intro-screen[data-preparing] canvas {opacity:.005}
     .intro-screen[data-preparing] svg {position:absolute;width:44px;height:44px;opacity:.88}
     #app:has(~ .intro-screen[data-preparing="art"]) {visibility:hidden}
@@ -9205,7 +9415,7 @@
     .home-rail {margin-top:clamp(22px,2vw,40px);min-width:0}
     .home-view:not([data-scene=nostalgia]) .profile-page {
       --shelf-pad:clamp(10px,1.45vw,26px);
-      --shelf-rule:color-mix(in srgb,var(--look-text) 11%,transparent)
+      --shelf-rule:color-mix(in srgb,var(--look-text) 6.6%,transparent)
     }
     .home-view:not([data-scene=nostalgia]) :is(.personal-block,.local-shelf) {
       margin-inline:calc(-1 * var(--shelf-pad));padding-inline:var(--shelf-pad)
@@ -9213,15 +9423,33 @@
     .home-view:not([data-scene=nostalgia]) :is(.home-rail,.tonight) {
       margin:clamp(14px,1.5vw,26px) calc(-1 * var(--shelf-pad)) 0;
       padding:clamp(12px,1.1vw,19px) var(--shelf-pad);
-      background:color-mix(in srgb,var(--look-panel) 57%,transparent);
+      background:color-mix(in srgb,var(--look-panel) 34.2%,transparent);
       border:0;border-radius:5px;box-shadow:inset 0 0 0 1px var(--shelf-rule)
     }
     .home-view:not([data-scene=nostalgia]) .home-rail>.section-head {
       padding-bottom:clamp(9px,.85vw,15px);border-bottom:1px solid var(--shelf-rule)
     }
     .home-view:not([data-scene=nostalgia]) .home-strip {padding-block:clamp(11px,1vw,18px) 5px}
-    .home-view:not([data-scene=nostalgia]) .tonight {background:color-mix(in srgb,var(--look-panel) 72%,transparent)}
+    .home-view:not([data-scene=nostalgia]) .tonight {background:color-mix(in srgb,var(--look-panel) 43.2%,transparent)}
     .home-view:not([data-scene=nostalgia]) .spotlight {border-bottom:0}
+    .genre-picks .genre-head {display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap}
+    .genre-picks .genre-head h2 {font-size:clamp(20px,1.6vw,29px);letter-spacing:-.035em}
+    .genre-head select {width:auto;min-width:155px;max-width:100%;height:36px;font-size:14px;border:1px solid color-mix(in srgb,var(--look-text) 17%,transparent);background:var(--look-field);color:var(--look-title);border-radius:4px;padding:0 10px}
+    .genre-head .profile-tabs {gap:3px;margin-left:auto}
+    .genre-head .profile-tabs button {font-size:14px}
+    .genre-status:not(:empty) {border-top:1px solid var(--shelf-rule,var(--look-line));margin-top:13px;padding-top:10px;display:flex;align-items:center;gap:8px;justify-content:space-between;font-size:14px;color:var(--look-muted)}
+    .genre-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+    .genre-actions .genre-more {font-size:14px;color:var(--look-link);font-weight:600;min-height:34px}
+    .genre-actions .genre-more:hover {text-decoration:underline}
+    .genre-results .shelf-link>small {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;color:var(--look-link);margin-top:4px;font-size:13px}
+    @media(max-width:650px){
+      .genre-picks .genre-head {gap:9px;justify-content:space-between}
+      .genre-head select {min-width:0;flex:1 1 138px}
+      .genre-head .profile-tabs {margin:0;flex:1 0 100%}
+      .genre-status:not(:empty) {flex-wrap:wrap;gap:3px;font-size:13px}
+      .genre-actions:has(.genre-more) {flex:1 0 100%;justify-content:space-between}
+      .genre-head .profile-tabs button {flex:1;padding:0 4px}
+    }
     .home-rail .section-head h2 {overflow-wrap:anywhere}
     .home-strip {display:flex;gap:clamp(12px,1.36vw,26px);padding:19px 0 11px;overflow:auto;scrollbar-color:#ca987755 transparent;scrollbar-width:thin;scroll-snap-type:x proximity}
     .shelf-link {display:block;flex:0 0 var(--cover-size,clamp(156px,12vw,248px));min-width:0;scroll-snap-align:start;outline-offset:-2px}

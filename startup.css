@@ -1,0 +1,12 @@
+/* MV3 applies this before the userscript has parsed. The DOM curtain takes
+   over immediately. A missing or failed script must never lock the site. */
+html:not([data-mpg-parsed])::after {
+  content: "" !important;
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  background: #100e0c !important;
+  pointer-events: none !important;
+  animation: mpg-release 1.5s steps(1,end) forwards !important;
+}
+@keyframes mpg-release { to { visibility: hidden } }

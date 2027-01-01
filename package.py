@@ -17,7 +17,7 @@ def build():
     }
     firefox = {**manifest, "background": {"scripts": ["toolbar.js"]},
                "browser_specific_settings": {"gecko": gecko}}
-    shared = ["MAL-Poster-Gallery.user.js", "profile.js", "toolbar.js"]
+    shared = ["MAL-Poster-Gallery.user.js", "startup.css", "profile.js", "toolbar.js"]
     shared += [f"icons/mask-{size}.png" for size in (16, 24, 32, 48, 64, 128)]
     payload = {name: (ROOT / name).read_bytes() for name in shared}
     for suffix, config in [("", manifest), ("-Firefox", firefox)]:
