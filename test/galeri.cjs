@@ -15,7 +15,10 @@ const markup=rows=>'<body data-owner-name="test_user" data-work="anime"><table c
 async function run(){
   const fs=require('node:fs'),path=require('node:path');
   const filename='MAL-Poster-Gallery';
-  const version=JSON.parse(fs.readFileSync(path.join(ext,'manifest.json'),'utf8')).version;
+  const manifest=JSON.parse(fs.readFileSync(path.join(ext,'manifest.json'),'utf8'));
+  assert.equal(manifest.manifest_version,3);
+  assert.deepEqual(manifest.background,{service_worker:'toolbar.js'});
+  const version=manifest.version;
   const header=fs.readFileSync(path.join(ext,filename+'.meta.js'),'utf8');
   const gallery=fs.readFileSync(path.join(ext,filename+'.user.js'),'utf8');
   assert(gallery.startsWith(header) && header.trim().endsWith('// ==/UserScript=='));

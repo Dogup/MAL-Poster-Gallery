@@ -2,7 +2,7 @@
 
 **Turn MyAnimeList into a poster gallery.** Pick a show for tonight, see how your ratings compare with a friend’s, and browse any anime list you can access. Available as a browser extension or userscript. English by default, with Turkish in settings.
 
-**[Install with automatic updates](#automatic-updates-from-github)** · [Download the extension ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Suggestions & feature requests](https://forms.gle/kfT164peFMyXTfeh8) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
+**[Install with automatic updates](#automatic-updates-from-github)** · [Brave / Chrome ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) · [Firefox ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery-Firefox.zip) · [Suggestions & feature requests](https://forms.gle/kfT164peFMyXTfeh8) · [Report a problem](https://github.com/Dogup/MAL-Poster-Gallery/issues)
 
 ## Choose your opening
 
@@ -280,7 +280,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.3**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.4**.
 
 ### Automatic updates from GitHub
 
@@ -295,23 +295,25 @@ This version stores favorites in MAL site storage and has no toolbar shortcut. C
 
 ### Extension ZIP with profile shortcut
 
-The ZIP needs manual updates. Reloading the unpacked extension only reads the files in the selected folder. Back up your favorites first. On Chrome, extract the new ZIP over the same folder and click **Reload** on the extension. On Firefox, load the new ZIP as a temporary add-on. Refresh every open list afterward. If a favorite fails to save just after an extension update, select **Reload list** or refresh the page, then click the heart again. Keep your existing installation and data.
+The ZIP needs manual updates. Reloading the unpacked extension only reads the files in the selected folder. Back up your favorites first. On Brave or Chrome, extract the new ZIP over the same folder and click **Reload** on the extension. On Firefox, load the new ZIP as a temporary add-on. Refresh every open list afterward. If a favorite fails to save just after an extension update, select **Reload list** or refresh the page, then click the heart again. Keep your existing installation and data.
 
 **Your MAL profile** — Click the mask icon in your browser’s extensions menu or pin it to your toolbar. It opens your own MAL profile in a new tab, even when you’re browsing another person’s list. If you’re signed out, MAL asks you to sign in. This shortcut is available in the browser extension only.
 
-#### Chrome and Chromium
+#### Brave, Chrome and Chromium
 
 1. [Download MAL-Poster-Gallery.zip](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) and extract it into a folder you’ll keep.
-2. Open `chrome://extensions` and turn on **Developer mode**.
+2. Open `brave://extensions` or `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and select the folder containing `manifest.json`.
 
 #### Firefox
 
-1. [Download the ZIP](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery.zip) and leave it zipped.
+1. [Download MAL-Poster-Gallery-Firefox.zip](https://github.com/Dogup/MAL-Poster-Gallery/releases/latest/download/MAL-Poster-Gallery-Firefox.zip) and leave it zipped.
 2. Open `about:debugging#/runtime/this-firefox`.
 3. Click **Load Temporary Add-on** and choose the ZIP.
 
 This build is unsigned. Firefox removes the temporary installation when it restarts. Temporary extension data may be cleared when the add-on is removed. Save a favorites backup before you restart.
+
+For local builds, run `python package.py` in the project folder. It writes both ZIPs to the parent folder. The source manifest targets Chromium. Firefox needs the Firefox ZIP for the profile shortcut.
 
 ## Quick controls
 
