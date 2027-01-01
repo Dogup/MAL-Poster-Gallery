@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.2.4
+// @version      3.2.5
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -76,6 +76,33 @@
   const explore=!!(anime || catalog);
   let previewOnly=!match && !profile && !home && !explore;
   if (window.top!==window || document.getElementById('anime-sahne')) return;
+  // Leave the actual consent and sign-in controls in MAL's hands. Only quiet
+  // the page underneath them, never the modal or one of its ancestors.
+  const gateSelector='#challenge-form, #challenge-running, #cf-wrapper, form input[type="password"], #loginForm, input[autocomplete="current-password"]';
+  let backdrop;
+  function quietPage(on) {
+    if (!on) {backdrop?.remove();return;}
+    if (backdrop?.isConnected || !document.documentElement) return;
+    backdrop ||= document.createElement('style');
+    backdrop.textContent=`
+      body:has(> :is(#myanimelist,#list-container)):not(:has(${gateSelector})) {
+        background:#100e0c!important;
+      }
+      body:not(:has(${gateSelector})) > :is(#myanimelist,#list-container):not(:has([role=dialog],dialog[open],#qc-cmp2-container,.fc-consent-root)) {
+        visibility:hidden!important;
+      }`;
+    document.documentElement.append(backdrop);
+  }
+  // The extension's toolbar briefly visits home while profile.js finds the account.
+  if (location.href==='https://myanimelist.net/?mpg=profile' &&
+      (globalThis.browser?.runtime?.id || globalThis.chrome?.runtime?.id)) {
+    const watch=new MutationObserver(()=>{if (document.documentElement) {watch.disconnect();quietPage(true);}});
+    if (document.documentElement) quietPage(true);else watch.observe(document,{childList:true});
+    const release=()=>{watch.disconnect();quietPage(false);};
+    setTimeout(release,6000);
+    window.addEventListener('pagehide',release,{once:true});
+    return;
+  }
   function nativeCover(target) {
     const a=target?.closest?.('a[href]');
     if (!a || a.closest('form,[contenteditable],.forum-topic-message,.comment,.spoiler,.user-profile-about') ||
@@ -104,7 +131,7 @@
   }
   if (document.getElementById('mpg-starting')) return;
   const dialogSelector='#qc-cmp2-main [role="dialog"], .qc-cmp-cleanslate [role="dialog"], .fc-consent-root [role="dialog"], dialog[open]:modal';
-  const hasDialog=()=>[...document.querySelectorAll(dialogSelector)].some(el=>el.getClientRects().length);
+  const hasDialog=()=>[...document.querySelectorAll(dialogSelector)].some(el=>el.getClientRects().length && getComputedStyle(el).visibility==='visible');
   const curtain=document.createElement('div');
   curtain.id='mpg-starting';
   // Cover the native page during parsing. Never wait for all of MAL's scripts.
@@ -120,16 +147,16 @@
   let nativeFirst=previewOnly || !!((home && setting('autoHome')==='off') || (anime && setting('autoAnime')==='off') || (catalog && setting(reading?'autoReading':'autoCatalog')==='off')), expired=nativeFirst;
   const timeout=setTimeout(()=>{
     // Fail open on unrecognized or stalled documents. Never replace a page after the visitor starts using it.
-    expired=nativeFirst=true;
+    expired=nativeFirst=true;quietPage(false);
     curtain.remove();
   },6000);
-  function uncover() { clearTimeout(timeout); curtain.remove(); }
+  function uncover(keepBackdrop=false) { clearTimeout(timeout);curtain.remove();if (!keepBackdrop) quietPage(false); }
   const table=await new Promise(resolve=>{
     const observer=new MutationObserver(check);
     function check() {
       const html=document.documentElement;
       if (html && !expired && !curtain.isConnected) html.append(curtain);
-      if (!expired && hasDialog()) { expired=true; uncover(); }
+      if (!expired && hasDialog()) { expired=true;curtain.remove();quietPage(true); }
       const data=match?document.querySelector('table.list-table[data-items]'):null;
       if (!data && document.readyState==='loading') return;
       observer.disconnect();
@@ -358,7 +385,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.2.4</small>
+          <small id="version">MAL Poster Gallery · 3.2.5</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -2741,6 +2768,7 @@
   function syncVisibility() {
     const blocked=hasDialog();
     const open=requested && !blocked;
+    quietPage(requested && blocked);
     $('#resume').hidden=requested || blocked;
     if (open===!app.hidden) return;
     const style=document.documentElement.style;
@@ -2874,7 +2902,9 @@
     let pending=false;
     const observer=new MutationObserver(changes=>{
       if (!changes.some(c=>c.type==='childList' || c.attributeName!=='class' && c.attributeName!=='style' ||
-        c.target.closest('#qc-cmp2-container, .qc-cmp-cleanslate, .fc-consent-root, dialog'))) return;
+        c.target.closest('#qc-cmp2-container, #qc-cmp2-main, .qc-cmp-cleanslate, .fc-consent-root, dialog'))) return;
+      // Restore the gallery before the first paint after consent dismissal.
+      if (requested && app.hidden && backdrop?.isConnected) {syncVisibility();return;}
       if (!pending) {
         pending=true;
         requestAnimationFrame(()=>{pending=false;syncVisibility();});
@@ -3958,7 +3988,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    const version=make('small','pref-version','MAL Poster Gallery · 3.2.4');
+    const version=make('small','pref-version','MAL Poster Gallery · 3.2.5');
     version.append(feedbackLink());prefs.append(lang,hint,version);
     return {apply,hidden};
   }
@@ -4305,7 +4335,7 @@
     }).catch(()=>{if(dlg.open)fail(cannot);});
   }
   function nativeGate(doc=document) {
-    return !!doc.querySelector('#challenge-form, #challenge-running, #cf-wrapper, form input[type="password"], #loginForm, input[autocomplete="current-password"]');
+    return !!doc.querySelector(gateSelector);
   }
   function animeInfo(doc=document,id=Number(anime[1])) {
     const canonical=doc.querySelector('link[rel~="canonical"]')?.getAttribute('href');
@@ -7003,7 +7033,9 @@
     else if (home) mountHome();
     else if (profile) mountProfile();
     else { await loadOrders(); await start(); }
-  } finally { uncover(); }
+  } finally {
+    uncover(host.isConnected && app.hidden && requested);
+  }
 
   function styles() {
     return `

@@ -43,6 +43,41 @@ async function run(){
       if(r.request().resourceType()==='document') return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
       return r.abort();
     });
+    // Exercise a slow toolbar redirect, then the native cookie handoff at paint time.
+    {
+      const test=await browser.newPage();
+      const host='https://myanimelist.net';
+      const shell='<div id="myanimelist">Original content</div>';
+      await test.route('**/*',r=>r.fulfill({contentType:'text/html',body:r.request().url()===host+'/?mpg=profile'?shell:shell+markup([row(2)])}));
+      const nativeVisible=()=>test.evaluate(()=>{const s=getComputedStyle(document.querySelector('#myanimelist'));return s.visibility==='visible' && +s.opacity>0;});
+      await test.goto(host+'/?mpg=profile');
+      assert.equal(await nativeVisible(),false,'toolbar should not show the intermediate homepage');
+      await test.evaluate(()=>document.querySelector('#myanimelist').innerHTML='<form id="loginForm"><input type="password"></form>');
+      assert(await nativeVisible(),'never cover login or challenge controls');
+      await test.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<a class="header-profile-link" href="/profile/Viewer">Me</a>'));
+      await test.waitForURL(host+'/profile/Viewer');
+      assert.equal(await nativeVisible(),true,'unsupported profile must remain visible');
+      await test.goto(base);await test.locator('.poster').first().waitFor();
+      await test.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<div id="qc-cmp2-main"><div role="dialog"><button>Consent</button></div></div>'));
+      await test.locator('#app').waitFor({state:'hidden'});
+      assert.equal(await nativeVisible(),false,'no original list behind consent');
+      await test.getByRole('button',{name:'Consent'}).click();
+      const first=await test.evaluate(()=>new Promise(resolve=>{
+        requestAnimationFrame(()=>{document.querySelector('#qc-cmp2-main').remove();
+          requestAnimationFrame(()=>resolve(document.elementFromPoint(100,150)?.id));});
+      }));
+      assert.equal(first,'anime-sahne');
+      await test.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<div id="qc-cmp2-main"><div role="dialog">Consent</div></div>'));
+      await test.locator('#app').waitFor({state:'hidden'});
+      await test.locator('#qc-cmp2-main').evaluate(el=>el.style.visibility='hidden');
+      await test.locator('#app').waitFor({state:'visible',timeout:1500});
+      await test.locator('#mal').click();assert(await nativeVisible());
+      await test.goto(host+'/?mpg=profile');
+      assert.equal(await nativeVisible(),false);
+      await test.locator('#myanimelist').waitFor({state:'visible',timeout:7500});
+      await test.close();
+      console.log('OK · toolbar transition, usable consent, first frame after dismissal and native fallback');
+    }
     const loc=s=>p.locator(s), click=s=>loc(s).click();
     const count=n=>loc('.count').filter({hasText:n+' anime'}).waitFor({state:'attached'});
     {
