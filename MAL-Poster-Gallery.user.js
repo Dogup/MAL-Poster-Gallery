@@ -2,7 +2,7 @@
 // @name         MAL Poster Gallery
 // @namespace    anime-sahne.local
 // @description  Explore anime, trailers and casts, compare profiles and browse MyAnimeList as a poster gallery.
-// @version      3.3.2
+// @version      3.3.3
 // @updateURL    https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Dogup/MAL-Poster-Gallery/main/MAL-Poster-Gallery.user.js
 // @homepageURL  https://github.com/Dogup/MAL-Poster-Gallery
@@ -385,7 +385,7 @@
           <a id="find-anime" href="/anime.php">${t('Search MAL','MAL’da ara')} →</a><span id="results"></span>${button('clear','close',t('Close search','Aramayı kapat'))}</div>
         <section id="stats" class="panel" hidden aria-label="${t('List stats','Liste istatistikleri')}"></section>
         <section id="settings" class="panel" hidden aria-label="${t('Display options','Görünüm')}">
-          <small id="version">MAL Poster Gallery · 3.3.2</small>
+          <small id="version">MAL Poster Gallery · 3.3.3</small>
           <label class="size">${t('Poster effects','Afiş efektleri')}<input id="effects" type="checkbox"></label>
           <label class="size" id="glass-setting">${t('Glass shatter on hover','Bekleyince cam kırılması')}<input id="glass" type="checkbox"></label>
           <label class="size" id="summon-setting">${t('Favorite transitions','Favori geçişleri')}<input id="summon" type="checkbox"></label>
@@ -4017,7 +4017,7 @@
       catch {hint.textContent=t('Language setting could not be saved.','Dil ayarı kaydedilemedi.');}
     };
     lang.append(make('span','',t('Language','Dil')),select);
-    const version=make('small','pref-version','MAL Poster Gallery · 3.3.2');
+    const version=make('small','pref-version','MAL Poster Gallery · 3.3.3');
     version.append(feedbackLink());prefs.append(lang,hint,version);
     return {apply,hidden};
   }
@@ -5813,7 +5813,7 @@
     const faces={inherit:'inherit',serif:'Georgia, serif',book:'Palatino Linotype, Georgia, serif',mono:'Consolas, monospace',
       narrow:'Impact, Haettenschweiler, sans-serif',round:'Trebuchet MS, sans-serif',modern:'Arial, sans-serif'};
     const schema={
-      scene:scenes,air:['runes','embers','petals','rain','snow','stars','ink','bubbles','off','lanterns','constellations','butterflies'],
+      scene:scenes,air:['runes','embers','petals','rain','snow','stars','ink','bubbles','off','lanterns','constellations','butterflies','silk','orrery'],
       hover:['glass','flame','shine','holo','spark','ink','reflection','off'],
       cut:['classic','etched','petal','notch','ice','arch','book','panel','porthole'],
       finish:['natural','silver','sepia','vivid'],rim:['gilded','double','prism','line','dashed'],
@@ -5917,25 +5917,214 @@
       if (ink) art.innerHTML='<svg viewBox="0 0 1200 640" preserveAspectRatio="xMidYMin slice" width="100%" height="100%">'+ink+'</svg>';
       return art;
     }
+    // One clock per visible field. Positions are in CSS pixels, independent of raster size.
+    function nightField(layer,air,count) {
+      const canvas=make('canvas','night-field'),c=canvas.getContext('2d');
+      if(!c||!count)return;
+      layer.append(canvas);
+      const tau=Math.PI*2,{sin,cos}=Math;
+      let w=0,h=0,dpr=1,t=0,frame=0,last=0,points=[],color='',speed=1,travel=0,lit=false;
+      let mx=0,my=0,px=0,py=0,inside=false,reach=0,activeUntil=0,dust=null,glow=null;
+      const dot=(x,y,r,a)=>{
+        c.globalAlpha=a;c.beginPath();c.arc(x,y,r,0,tau);c.fill();
+      };
+      function spark(x,y,r,a) {
+        c.globalAlpha=a*.68;c.drawImage(glow,x-r*8,y-r*8,r*16,r*16);
+        dot(x,y,r,a);
+        if(r>1.65) {
+          c.globalAlpha=a*.67;c.lineWidth=.72;c.beginPath();
+          c.moveTo(x-r*3.4,y);c.lineTo(x+r*3.4,y);c.moveTo(x,y-r*5);c.lineTo(x,y+r*5);c.stroke();
+        }
+      }
+      function populate(){
+        let seed=32719;
+        const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+        const density=Math.sqrt(w*h/1050000)*Math.sqrt(count/24);
+        const n=air==='constellations'?Math.min(122,72*density):Math.min(380,180*density);
+        points=Array.from({length:Math.ceil(n)},()=>({
+          u:rand(),v:rand(),p:rand()*tau,z:rand(),r:.48+1.68*rand()**4
+        }));
+        glow=document.createElement('canvas');glow.width=glow.height=64;
+        const g=glow.getContext('2d'),halo=g.createRadialGradient(32,32,0,32,32,32);
+        halo.addColorStop(0,color);halo.addColorStop(.22,color+'67');halo.addColorStop(1,color+'00');
+        g.fillStyle=halo;g.fillRect(0,0,64,64);
+        if(air!=='stars')return;
+        // A fixed, ragged band of distant dust. Only foreground stars move.
+        dust ||= make('canvas','night-field');
+        if(!dust.isConnected)layer.prepend(dust);
+        dust.width=canvas.width;dust.height=canvas.height;
+        const b=dust.getContext('2d');
+        b.scale(dpr,dpr);b.fillStyle=color;
+        for(let i=0;i<Math.min(7800,3200*density);i++){
+          const u=rand(),v=.91-.88*u+.065*sin(u*9)+.026*cos(u*16);
+          const x=w*u,y=h*(i%3?v+(rand()+rand()+rand()-1.5)*.24:rand());
+          if(i%31===0){
+            const size=32+rand()*136;
+            b.globalAlpha=.065;b.drawImage(glow,x-size,y-size,size*2,size*2);
+          }else{
+            const size=.52+rand()**4*1.23;
+            b.globalAlpha=.18+rand()*.59;b.fillRect(x,y,size,size);
+          }
+        }
+      }
+      function starlight(){
+        for(const s of points){
+          const a=.54+.37*sin(t*(.45+s.z)+s.p);
+          const x=s.u*w+(sin(t*.095+s.p)*travel*.38+(px/w-.5)*reach*18)*s.z;
+          const y=s.v*h+(cos(t*.13+s.p)*travel*.26+(py/h-.5)*reach*15)*s.z;
+          spark(x,y,s.r,a);
+        }
+        const age=(t+6.7)%9/1.65;
+        if(age>=1)return;
+        const k=Math.floor((t+6.7)/9),span=Math.min(410,w*.4);
+        const x=w*(.45+(k*.38197)%.55)-age*span,y=h*(.045+(k*.2236)%.42)+age*span*.48;
+        const tail=span*.36*sin(age*Math.PI),fade=c.createLinearGradient(x,y,x+tail,y-tail*.48);
+        fade.addColorStop(0,color);fade.addColorStop(1,color+'00');
+        c.globalAlpha=.86*sin(age*Math.PI);c.strokeStyle=fade;c.lineWidth=1.2;
+        c.beginPath();c.moveTo(x,y);c.lineTo(x+tail,y-tail*.48);c.stroke();c.strokeStyle=color;
+        spark(x,y,1.55,sin(age*Math.PI));
+      }
+      function links(){
+        const link=Math.min(232,1.38*Math.sqrt(w*h/points.length));
+        for(const s of points){
+          const phase=t*(.092+.12*s.z)+s.p;
+          let x=w*s.u+(14+travel)*sin(phase),y=h*s.v+(14+travel)*cos(phase*1.27);
+          const dx=x-px,dy=y-py,a=Math.max(0,1-Math.hypot(dx,dy)/185)**2*reach;
+          s.x=x+dx*a*.88;s.y=y+dy*a*.88;s.near=a;
+        }
+        c.lineWidth=.86;
+        for(let i=0;i<points.length;i++){
+          const s=points[i];
+          for(let j=0;j<i;j++){
+            const b=points[j],dx=b.x-s.x,dy=b.y-s.y,d2=dx*dx+dy*dy;
+            if(d2>link*link)continue;
+            const a=Math.min(1,(1-d2/(link*link))*(.55+.36*(s.near+b.near)));
+            c.globalAlpha=a;c.beginPath();c.moveTo(s.x,s.y);c.lineTo(b.x,b.y);c.stroke();
+            if((i+j)%9===0){
+              const u=(t*.28+s.z+b.z)%1;
+              spark(s.x+dx*u,s.y+dy*u,.98,a*sin(u*Math.PI));
+            }
+          }
+        }
+        for(const s of points)spark(s.x,s.y,1.12*s.r+.38,.73+.22*cos(t+s.p));
+      }
+      // A bundle of streamlines shares a moving spine, with a local bend under the pointer.
+      function silk(){
+        const span=Math.min(h,w*.75),steps=Math.min(146,Math.ceil(w/11));
+        const strands=Math.ceil(5+count*.72);
+        for(let k=0;k<3;k++){
+          const phase=k*2.1+t*(.16+.035*k);
+          const path=[];
+          for(let i=0;i<=steps;i++){
+            const u=i/steps,x=u*w;
+            const y=h*(.16+k*.33)+span*(.14*sin(u*5+phase)+.073*cos(u*8-phase*.83));
+            const bend=Math.max(0,1-((x-px)**2+(y-py)**2)/72000)**2*reach;
+            path.push([x,y+(y-py)*.87*bend,span*(.027+.089*sin(phase+u*7)+.049*cos(u*12-phase))*(.62+travel/95)]);
+          }
+          for(let j=0;j<strands;j++){
+            const f=2*j/(strands-1)-1;
+            c.beginPath();
+            for(const [x,y,width] of path)c.lineTo(x,y+f*width+f*f*span*.055*sin(x/w*10-phase+f*2));
+            c.globalAlpha=(.09+.17*(1-f*f))*(k===1?.63:1);
+            c.lineWidth=j%6===0?1.24:.72;c.stroke();
+          }
+          for(let i=k;i<points.length;i+=3){
+            const s=points[i],u=(s.u+t*(.011+.022*s.z))%1,f=2*s.v-1;
+            const j=Math.floor(u*steps),a=path[j],b=path[j+1],v=u*steps-j;
+            const y=a[1]+(b[1]-a[1])*v+f*(a[2]+(b[2]-a[2])*v)+f*f*span*.055*sin(u*10-phase+f*2);
+            c.globalAlpha=.25+.5*s.z;c.lineWidth=.69+s.z;
+            c.beginPath();c.moveTo(u*w,y);c.lineTo(u*w+3+7*s.z,y+(b[1]-a[1])*(3+7*s.z)*steps/w);c.stroke();
+            if(i%7===0)spark(u*w,y,1.36,.76);
+          }
+        }
+      }
+      function orrery(){
+        for(const s of points)dot(w*s.u,h*s.v,s.r*.62,.32+.22*cos(t*.5+s.p));
+        const dial=(cx,cy,r,sign)=>{
+          c.save();c.translate(cx+(px/w-.5)*travel*reach,cy+(py/h-.5)*travel*reach);
+          for(let k=0;k<6;k++){
+            const radius=r*[.13,.31,.39,.64,.89,1][k];
+            const angle=sign*(k*2.4+t*(k%2?-.035:.021)*(1+k*.27));
+            c.save();c.rotate(angle);c.lineWidth=.85;c.globalAlpha=.39;
+            c.beginPath();c.arc(0,0,radius,0,tau);c.stroke();
+            c.beginPath();c.arc(0,0,radius+4,0,1.2+k*.4);c.globalAlpha=.74;c.stroke();
+            if(k%2){
+              const marks=(k+1)*Math.ceil(7+count*.5);
+              c.globalAlpha=.51;c.beginPath();
+              for(let j=0;j<marks;j++){
+                const u=tau*j/marks,x=cos(u),y=sin(u),l=j%6?3:9;
+                c.moveTo(x*radius,y*radius);c.lineTo(x*(radius-l),y*(radius-l));
+              }
+              c.stroke();
+            }else{
+              c.beginPath();c.moveTo(radius,0);c.lineTo(radius*.36,0);c.globalAlpha=.36;c.stroke();
+              c.beginPath();c.arc(radius,0,6,0,tau);c.globalAlpha=.7;c.stroke();
+            }
+            spark(radius,0,k%2?1.42:2.1,.96);c.restore();
+          }
+          spark(0,0,3.6,1);c.restore();
+        };
+        const r=Math.min(w*.45,h*.53);
+        dial(.84*w,.26*h,r,1);dial(.105*w,.82*h,r*.62,-1);
+      }
+      const draw={stars:starlight,constellations:links,silk,orrery}[air];
+      function tick(now){
+        frame=0;
+        if(!w||!h||!canvas.isConnected||document.hidden)return;
+        if(lit)frame=requestAnimationFrame(tick);
+        const delta=now-last;
+        if(lit&&last&&delta<(now<activeUntil?16:32))return;
+        const dt=last?Math.min(.065,delta/1000):0;last=now;t+=dt*speed;
+        const blend=1-Math.exp(-dt*6);
+        px+=(mx-px)*blend;py+=(my-py)*blend;reach+=((inside?1:0)-reach)*blend;
+        c.clearRect(0,0,w,h);c.fillStyle=c.strokeStyle=color;
+        draw();
+      }
+      function wake(){
+        if(!frame&&w&&h&&!document.hidden){last=0;frame=requestAnimationFrame(tick);}
+      }
+      function move(e){
+        if(e.pointerType==='touch')return;
+        activeUntil=performance.now()+650;mx=e.clientX;my=e.clientY;
+        if(!inside&&reach<.02){px=mx;py=my;}
+        inside=true;
+      }
+      function leave(){inside=false;activeUntil=performance.now()+500;}
+      const resize=new ResizeObserver(([entry])=>{
+        const box=entry.contentRect;
+        w=box.width;h=box.height;
+        if(!w||!h){leave();return;}
+        dpr=Math.min(window.devicePixelRatio||1,1.5,Math.sqrt(1750000/(w*h)),2100/Math.max(w,h));
+        canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+        c.scale(dpr,dpr);populate();wake();
+      });
+      resize.observe(layer);
+      app.addEventListener('pointermove',move,{passive:true});
+      app.addEventListener('pointerleave',leave);
+      document.addEventListener('visibilitychange',wake);
+      return {
+        update(v){
+          speed=v.speed/100;travel=v.travel;lit=v.light>0;
+          const tint=app.style.getPropertyValue('--look-runes').trim()||'#ffbf73';
+          if(tint!==color){color=tint;if(w&&h)populate();}
+          wake();
+        },
+        dispose(){
+          cancelAnimationFrame(frame);resize.disconnect();
+          app.removeEventListener('pointermove',move);app.removeEventListener('pointerleave',leave);
+          document.removeEventListener('visibilitychange',wake);
+        }
+      };
+    }
+
     // Sparse foreground details keep the art behind the covers legible.
     function atmosphere(layer,air,count) {
-      const maps=[
-        [[9,72],[34,46],[63,58],[93,25],[133,38],[166,8]],
-        [[8,24],[39,67],[86,54],[119,82],[159,32],[126,12],[86,54]],
-        [[12,69],[56,68],[75,28],[104,46],[132,17],[170,45]]
-      ];
-      const groups=air==='constellations'?Math.ceil(count/5):Math.ceil(count/2);
+      const groups=Math.ceil(count/2);
       for(let i=0;i<groups;i++) {
         const item=make('div','wisp'),scale=.62+(i*19%17)/26;
         const x=i<2?(i?92:6):4+((i*61.803)%100)*.92;
         item.style.cssText='left:'+x+'%;top:'+(air==='lanterns'?0:(i*39.12+17)%82+9)+'%;--size:'+scale+';--fall:'+(22+i*11%21)+'s;--phase:-'+((i*.618+.21)%1*(22+i*11%21))+'s;--turn:'+(i%2?1:-1);
-        if(air==='constellations'){
-          const points=maps[i%maps.length];
-          const stars=points.map(([x,y],n)=>'<circle cx="'+x+'" cy="'+y+'" r="'+(n%3?1.6:2.55)+'"/>').join('');
-          const [a,b]=points[i%5];
-          item.innerHTML='<svg viewBox="0 0 180 100" aria-hidden="true" fill="currentColor"><polyline points="'+points.join(' ')+'" fill="none" stroke="currentColor" stroke-width=".8" opacity=".59"/>'+stars+
-            '<g transform="translate('+a+' '+b+')"><circle fill="none" stroke="currentColor" stroke-width=".65" r="9" opacity=".58"/><path d="M0-12Q1-1 8 0Q1 1 0 12Q-1 1-8 0Q-1-1 0-12"/></g></svg>';
-        } else if(air==='lanterns'){
+        if(air==='lanterns'){
           item.innerHTML='<svg viewBox="0 0 36 62" aria-hidden="true" fill="currentColor"><path d="M8 8Q18 4 28 8Q36 20 28 34Q17 39 8 34Q0 20 8 8" opacity=".32"/><path d="M9 6Q18 4 27 6V9H9ZM9 33H27V36Q18 38 9 36Z"/><g fill="none" stroke="currentColor" stroke-width="1"><path d="M9 8Q0 20 9 34M27 8Q36 20 27 34M14 8Q9 21 14 34M22 8Q27 21 22 34M18 36V46M16 49V55M18 48V60M20 49V55"/><path d="M18 14L22 21L18 27L14 21Z"/></g><path d="M18 42L21 46L18 50L15 46Z"/></svg>';
         } else {
           item.innerHTML='<b></b><b></b>';
@@ -5943,7 +6132,7 @@
         layer.append(item);
       }
     }
-    let lastSky='';
+    let lastSky='',field;
     function renderStyle(v) {
       const el=app.style,set=(k,val)=>el.setProperty('--ws-'+k,val);
       const active=Object.keys(standard).some(k=>standard[k]!==v[k]);
@@ -5963,12 +6152,14 @@
       set('image',v.image?'url("'+v.image+'")':'none');
       const ambient=app.querySelector('.ambient'),key=[v.scene,v.air,v.count].join();
       if (ambient&&lastSky!==key) {
+        field?.dispose();field=null;
         lastSky=key;ambient.querySelector('.atelier-art')?.remove();ambient.querySelector('.weather')?.remove();
         ambient.prepend(scenery(v.scene));
         if (!['off','runes'].includes(v.air)) {
           const layer=make('div','weather');
           layer.setAttribute('aria-hidden','true');
-          if(['lanterns','constellations','butterflies'].includes(v.air))atmosphere(layer,v.air,v.count);
+          if(['stars','constellations','silk','orrery'].includes(v.air))field=nightField(layer,v.air,v.count);
+          else if(['lanterns','butterflies'].includes(v.air))atmosphere(layer,v.air,v.count);
           else for(let i=0;i<v.count;i++) {
             const flake=make('i','');
             flake.style.cssText='left:'+(i*61.803%100)+'%;--phase:-'+(i*23%37)+'s;--fall:'+(7+i*29%11)+'s;--sz:'+(3+i%5)+'px';
@@ -5977,6 +6168,7 @@
           ambient.append(layer);
         }
       }
+      field?.update(v);
       if (app.dataset.threshold!==String(v.threshold)) {
         app.dataset.threshold=String(v.threshold);
         app.querySelectorAll('[data-rating]').forEach(el=>el.classList.toggle('top-rated',Number(el.dataset.rating)>=v.threshold));
@@ -6009,7 +6201,7 @@
           }
         }
         if (select) for (const choice of rule) {
-          const airLabel=key==='air'&&({lanterns:t('Sky lanterns','Gökyüzü fenerleri'),constellations:t('Constellations','Takımyıldızlar'),butterflies:t('Paper butterflies','Kâğıt kelebekler')})[choice];
+          const airLabel=key==='air'&&({stars:t('Stars','Yıldızlar'),silk:t('Ethereal flow','Işık akışı'),orrery:t('Astral clock','Gök saati'),lanterns:t('Sky lanterns','Gökyüzü fenerleri'),constellations:t('Constellations','Takımyıldızlar'),butterflies:t('Paper butterflies','Kâğıt kelebekler')})[choice];
           const opt=make('option','',airLabel||choice[0].toUpperCase()+choice.slice(1));opt.value=choice;el.append(opt);
         } else if (Array.isArray(rule)) {
           el.type='range';el.min=rule[1];el.max=rule[2];row.append(meter);
@@ -9480,27 +9672,25 @@
     [data-scene=grimoire] .atelier-art {background-image:repeating-linear-gradient(0deg,#ffefbd12 0 1px,transparent 1px 9px)}
     #app[data-scene=manga] .ambient svg {opacity:.18}
     .weather {opacity:var(--ws-light);color:var(--look-runes)}
+    .night-field {position:absolute;inset:0;display:block;width:100%;height:100%}
+    #app:has(~ .intro-screen) .weather:has(.night-field) {display:none}
     .weather i {position:absolute;width:var(--sz);height:var(--sz);top:0;background:currentColor;border-radius:50%;animation:ws-fall calc(var(--fall) * var(--ws-speed)) linear var(--phase) infinite;opacity:.66}
-    #app:is(.still,[data-sky-off]) .weather {display:none}
+    #app[data-sky-off] .weather {display:none}
     [data-air=embers] .weather i {animation-direction:reverse;box-shadow:0 0 9px 1px #ff7012;scale:.65 1.4}
     [data-air=petals] .weather i {width:12px;height:8px;background:#ffb9d4;border-radius:100% 5% 80% 4%}
     [data-air=rain] .weather i {height:66px;width:1px;background:linear-gradient(transparent,currentColor);animation:ws-rain calc(var(--fall) * var(--ws-speed) * .24) linear var(--phase) infinite}
     [data-air=snow] .weather i {box-shadow:0 0 7px white}
-    [data-air=stars] .weather i {clip-path:polygon(50% 0,61% 42%,100% 50%,61% 58%,50% 100%,39% 58%,0 50%,39% 42%);width:14px;height:14px;animation-direction:reverse}
     [data-air=ink] .weather i {width:2px;height:49px;border-radius:0}
     [data-air=bubbles] .weather i {background:none;border:1px solid currentColor;box-shadow:inset 2px 2px 2px #cfffff91;width:calc(var(--sz)*2);height:calc(var(--sz)*2);animation-direction:reverse}
-    .wisp {position:absolute;pointer-events:none;opacity:.58;scale:var(--size);animation:ws-gaze calc(var(--fall)*var(--ws-speed)) ease-in-out var(--phase) infinite alternate}
+    .wisp {position:absolute;pointer-events:none;opacity:.58;scale:var(--size);animation:ws-rise calc(var(--fall)*var(--ws-speed)) linear var(--phase) infinite}
     .wisp svg {width:100%;height:100%;display:block;overflow:visible}
-    [data-air=constellations] .wisp {width:clamp(116px,15vw,275px);aspect-ratio:1.8;translate:-50% -50%;rotate:calc(var(--turn)*23deg)}
-    [data-air=constellations] .wisp:nth-child(3n) {rotate:-61deg}
-    [data-air=lanterns] .wisp {width:28px;height:48px;translate:-50% 0;animation-name:ws-rise;animation-direction:normal;animation-timing-function:linear}
+    [data-air=lanterns] .wisp {width:28px;height:48px;translate:-50% 0}
     [data-air=lanterns] .wisp:before {content:"";position:absolute;inset:-26px -29px -10px;opacity:.32;background:radial-gradient(ellipse closest-side,currentColor,transparent)}
     [data-air=lanterns] .wisp svg {transform-origin:50% 10%;animation:ws-rock calc(4.6s*var(--ws-speed)) ease-in-out var(--phase) alternate infinite}
     [data-air=butterflies] .wisp {width:32px;height:26px;animation:ws-float calc(var(--fall)*.68*var(--ws-speed)) ease-in-out var(--phase) alternate infinite}
     [data-air=butterflies] .wisp b {position:absolute;inset:0 50% 0 0;clip-path:polygon(0 0,63% 18%,100% 58%,83% 80%,61% 100%,28% 87%,47% 60%,13% 49%);background:linear-gradient(38deg,transparent,currentColor 45%,transparent 46%,currentColor 49%,currentColor 87%,transparent);transform-origin:100% 60%;animation:ws-fold calc(1.85s*var(--ws-speed)) ease-in-out var(--phase) infinite}
     [data-air=butterflies] .wisp b+b {scale:-1 1}
     [data-air=butterflies] .wisp:after {content:"";position:absolute;top:61%;left:48%;width:2px;height:2px;border-radius:50%;background:currentColor;box-shadow:0 0 10px 2px currentColor,-8px 18px 1px currentColor,2px 29px 2px currentColor}
-    @keyframes ws-gaze {from{opacity:.29;transform:translateY(0) rotate(-4deg)}55%{opacity:.77}to{opacity:.38;transform:translateY(calc(-.7*var(--ws-travel))) rotate(5deg)}}
     @keyframes ws-rise {0%{transform:translate(0,105vh);opacity:0}15%,78%{opacity:.66}50%{transform:translate(calc(var(--turn)*var(--ws-travel)),46vh)}100%{transform:translate(0,-9vh);opacity:0}}
     @keyframes ws-rock {from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}
     @keyframes ws-fold {0%,100%{transform:scaleX(.96)}42%{transform:scaleX(.29)}63%{transform:scaleX(.76)}78%{transform:scaleX(.58)}}
@@ -9608,7 +9798,7 @@
     #app[data-styled] .top-rated.rating-tag {box-shadow:0 0 11px color-mix(in srgb,var(--ws-high) 36%,transparent)}
     #app[data-hover=off] :is(.glints,.sheen,.halo) {display:none}
     #app[data-scene=tokyo] .ws-reveal {mix-blend-mode:screen}
-    #app:is(.still,[data-sky-off]) .weather i {animation:none}
+    #app[data-sky-off] .weather i {animation:none}
     #app.still .ws-picture:is(:focus-visible,:hover) .ws-fan img {transform:translateX(0)}
     /* Roles are independent. Keep poster art, status semantics and editor controls readable. */
     #app[data-font],#app[data-font] * {font-family:var(--look-font)!important}

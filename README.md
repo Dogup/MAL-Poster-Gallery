@@ -12,7 +12,7 @@ Open **Customize** or the list’s sliders menu and look for **Opening animation
 
 ## Background motion
 
-In **Theme studio**, open **Scene & atmosphere → Particles** to switch from runes to Sky lanterns, Constellations or Paper butterflies. Adjust brightness, amount, drift and speed, then apply. The background stays behind posters and pauses when the tab is hidden.
+In **Theme studio**, open **Scene & atmosphere → Particles** to pick a night sky. **Stars** adds a faint band of stardust with occasional meteors. **Constellations** draws moving links that part around the pointer. **Ethereal flow** bends strands of light, and **Astral clock** turns two sets of orbit rings. Runes, Sky lanterns and Paper butterflies are still available. Adjust brightness, amount, drift and speed, then apply. The background stays behind posters and pauses when the tab is hidden.
 
 ## Find a show by title, year or genre
 
@@ -181,7 +181,7 @@ Use **Original home** for native widgets and account controls. Turn off **Open p
 
 Move across a cover to catch the light. Hold still for a little over a second and the glass cracks under your pointer. The cover gives a small shake, splits along the cracks and pulls itself back together, a few pieces at a time. The pieces return in a different order each time. It plays once per visit to a poster. Move off the cover to stop it or come back to play it again. [Watch the full gallery in motion (MP4)](https://github.com/Dogup/MAL-Poster-Gallery/releases/download/v2.1.0/Hover-preview.mp4)
 
-**Prefer just the reflection?** Turn off **Glass shatter on hover** in the sliders menu. You can also turn off **Floating runes** separately. If your system requests reduced motion, choose **Enable gallery effects** to opt in for this gallery.
+**Prefer just the reflection?** Turn off **Glass shatter on hover** in the sliders menu. You can also turn off **Background motion** separately. If your system requests reduced motion, choose **Enable gallery effects** to opt in for this gallery.
 
 ![Gallery of ten anime covers. Hovering over Aldnoah.Zero shows a MAL score of 7.38, the viewer’s 9/10 and progress of 8 out of 12 episodes.](docs/gallery.jpg)
 
@@ -224,7 +224,7 @@ In **Focus view**, drag the covers slowly to browse one by one. Flick to coast t
 
 ![A poster returns through a ring of runes. Removing it from favorites scatters the gold frame and fades the runes.](docs/summon.gif)
 
-Tap the heart on a poster or below the reel. Once saved, the poster slowly burns away. A circle of runes brings it back from the center. Gold lines meet along the edges as seven faint runes drift up the cover. Remove the heart and the frame breaks into tiny gold flakes as the runes fade. The heart and counter change immediately. **Undo** brings the poster back. **Favorite transitions** controls both effects. **Floating runes** controls the drifting marks. Reduced motion disables the reveal and momentum by default.
+Tap the heart on a poster or below the reel. Once saved, the poster slowly burns away. A circle of runes brings it back from the center. Gold lines meet along the edges as seven faint runes drift up the cover. Remove the heart and the frame breaks into tiny gold flakes as the runes fade. The heart and counter change immediately. **Undo** brings the poster back. **Favorite transitions** controls both effects. **Background motion** controls the drifting marks. Reduced motion disables the reveal and momentum by default.
 
 ## Arrange your posters
 
@@ -280,7 +280,7 @@ Open the **bar chart** to see the episode count, average ratings and most common
 
 ## Installation
 
-Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.2**.
+Choose **one** installation. After installing or updating, refresh your [MyAnimeList](https://myanimelist.net/) tabs. Open **Customize** or the list’s sliders menu to check the running version, **3.3.3**.
 
 ### Automatic updates from GitHub
 

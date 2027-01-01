@@ -84,15 +84,35 @@ const ext=path.resolve(__dirname,'..'),url='https://myanimelist.net/animelist/te
   }
   await p.keyboard.press('Escape');
   await p.evaluate(()=>localStorage.setItem('mpg.intro','off'));await p.reload();
-  for(const air of ['lanterns','constellations','butterflies']){
+  const fields=['stars','constellations','silk','orrery'];
+  const samples=async()=>q('.weather canvas').last().evaluate(el=>{
+    const c=el.getContext('2d'),pixels=c.getImageData(0,0,el.width,el.height).data;
+    let sum=0;
+    for(let i=3;i<pixels.length;i+=4)sum=(sum+pixels[i]*i)>>>0;
+    return sum;
+  });
+  for(const air of ['lanterns','butterflies',...fields]){
+    const field=fields.includes(air);
     await q('#options').click();await q('.theme-open').click();
     await q('.craft-group summary').first().click();
     await q('#craft-air').selectOption(air);
-    await q('.theme-apply').click();await p.reload();await q('.weather .wisp').first().waitFor();
+    await q('.theme-apply').click();await p.reload();await q(field?'.weather canvas':'.weather .wisp').first().waitFor();
     assert.equal(await q('#app').getAttribute('data-air'),air);
-    assert(await q('.weather').evaluate(el=>el.getAnimations({subtree:true}).length>0));
-    await q('#options').click();await q('#runes').uncheck();assert(!await q('.weather').isVisible());
+    if(field){
+      await p.waitForTimeout(170);
+      const before=await samples();assert(before>0,air);
+      await p.mouse.move(255,350);await p.waitForTimeout(240);
+      assert.notEqual(await samples(),before,air);
+    }else assert(await q('.weather').evaluate(el=>el.getAnimations({subtree:true}).length>0));
+    await q('#options').click();
+    await q('#effects').uncheck();assert(await q('.weather').isVisible());
+    await q('#effects').check();
+    await q('#runes').uncheck();assert(!await q('.weather').isVisible());
     await q('#runes').check();await q('#options').click();
+    if(field){
+      await p.waitForTimeout(190);
+      assert.equal(await q('.weather').count(),1);assert(await samples()>0);
+    }
   }
   console.log('OK · background motion choices, reload and visibility controls');
   await p.evaluate(()=>localStorage.setItem('mpg.intro','random'));
